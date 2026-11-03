@@ -10,6 +10,8 @@ ACCOUNTS_DIR = DATA_DIR / "threads_accounts"
 INTERVALS = (30, 35, 25, 34)
 AUTOPUBLISH_DELAY = max(0, int(os.getenv("AUTOPUBLISH_DELAY_SECONDS", "5")))
 BROWSER_HEADLESS = os.getenv("BROWSER_HEADLESS", "0").lower() in {"1", "true", "yes"}
+# A single Chromium context is the practical safety limit on Render Free (512 MiB).
+MAX_BROWSER_WORKERS = max(1, min(5, int(os.getenv("MAX_BROWSER_WORKERS", "1"))))
 
 DEFAULT_SETTINGS = {
     "skip_replies_inside_threads": True,
