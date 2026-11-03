@@ -38,6 +38,15 @@ class ServerController:
         with self.lock:
             worker = self.workers.get(account_id)
             if worker is None or (worker.ident is not None and not worker.is_alive()):
+                if start:
+                    active = sum(1 for item in self.workers.values() if item.is_alive())
+                    if active >= config.MAX_BROWSER_WORKERS:
+                        self.bot.send_message(
+                            f"На текущем тарифе Render разрешён только один активный браузер "
+                            f"({config.MAX_BROWSER_WORKERS}). Останови другой аккаунт командой /stop, "
+                            "затем запусти нужный."
+                        )
+                        return None
                 worker = AccountWorker(self.accounts[account_id], self.bot)
                 self.workers[account_id] = worker
             if start and worker.ident is None:
