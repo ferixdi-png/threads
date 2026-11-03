@@ -27,9 +27,9 @@ rm -f "/tmp/.X${DISPLAY_NUMBER}-lock" "/tmp/.X11-unix/X${DISPLAY_NUMBER}"
 printf '%s\n' "${VNC_PASSWORD:0:8}" | tigervncpasswd -f > /data/.vnc/passwd
 chmod 600 /data/.vnc/passwd
 
-log "Starting TigerVNC on ${DISPLAY} (1280x800x16), localhost:5900"
+log "Starting TigerVNC on ${DISPLAY} (800x600x16), localhost:5900"
 Xtigervnc "$DISPLAY" \
-  -geometry 1024x640 \
+  -geometry 800x600 \
   -depth 16 \
   -rfbport 5900 \
   -localhost=1 \
@@ -63,7 +63,7 @@ OPENBOX_PID=$!
 sleep 1
 
 log "Starting noVNC/websockify on 0.0.0.0:${PORT}, target 127.0.0.1:5900"
-websockify --verbose --heartbeat=30 --web=/opt/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
+websockify --heartbeat=60 --web=/opt/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
 WEBSOCKIFY_PID=$!
 
 # Verify an actual HTTP response from the noVNC web server.
