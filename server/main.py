@@ -38,6 +38,15 @@ class ServerController:
         with self.lock:
             worker = self.workers.get(account_id)
             if worker is None or (worker.ident is not None and not worker.is_alive()):
+                if start:
+                    active = sum(1 for item in self.workers.values() if item.is_alive())
+                    if active >= config.MAX_BROWSER_WORKERS:
+                        self.bot.send_message(
+                            f"На текущем тарифе Render разрешён только один активный браузер "
+                            f"({config.MAX_BROWSER_WORKERS}). Останови другой аккаунт командой /stop, "
+                            "дождись пустой очереди, выполни /closebrowser для него и запусти нужный."
+                        )
+                        return None
                 worker = AccountWorker(self.accounts[account_id], self.bot)
                 self.workers[account_id] = worker
             if start and worker.ident is None:
@@ -62,6 +71,27 @@ class ServerController:
             if worker and worker.is_alive():
                 worker.enqueue("stop")
         self.bot.send_message("Команда остановки отправлена")
+
+    def close_browser(self, arg: str) -> None:
+        for account_id in self._ids(arg):
+            worker = self.workers.get(account_id)
+            if not worker or not worker.is_alive():
+                self.bot.send_message(f"Аккаунт {account_id}: браузер уже закрыт")
+                continue
+            worker.enqueue("stop")
+            pending = store.pending_count(account_id)
+            if pending:
+                self.bot.send_message(
+                    f"Аккаунт {account_id}: осталось действий в очереди ({pending}). "
+                    "Сканирование остановлено; дождись обработки очереди и повтори /closebrowser."
+                )
+                continue
+            worker.stop()
+            worker.join(timeout=8)
+            if worker.is_alive():
+                self.bot.send_message(f"Аккаунт {account_id}: браузер завершает работу, проверь /status через несколько секунд")
+            else:
+                self.bot.send_message(f"Аккаунт {account_id}: браузер закрыт, память освобождена")
 
     def pause(self, arg: str) -> None:
         for account_id in self._ids(arg):
