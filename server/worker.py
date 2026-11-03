@@ -79,7 +79,7 @@ class AccountWorker(threading.Thread):
         self.context = playwright.chromium.launch_persistent_context(
             user_data_dir=str(self.profile_dir),
             headless=config.BROWSER_HEADLESS,
-            viewport={"width": 1280, "height": 800},
+            viewport={"width": 1024, "height": 640},
             args=[
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
