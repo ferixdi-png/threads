@@ -14,6 +14,15 @@ if [[ -z "${VNC_PASSWORD:-}" || ${#VNC_PASSWORD} -lt 8 ]]; then
   exit 1
 fi
 
+# Clean up display processes/locks left by an interrupted startup or rolling deploy.
+# Render can restart an instance while the previous entrypoint's background children are exiting.
+for process in Xvfb openbox x11vnc websockify; do
+  pkill -x "$process" 2>/dev/null || true
+done
+sleep 1
+DISPLAY_NUMBER="${DISPLAY#:}"
+rm -f "/tmp/.X${DISPLAY_NUMBER}-lock" "/tmp/.X11-unix/X${DISPLAY_NUMBER}"
+
 # Smaller 16-bit framebuffer saves RAM on Render Free while keeping a usable desktop.
 log "Starting Xvfb on ${DISPLAY} (1280x800x16)"
 Xvfb "$DISPLAY" -screen 0 1280x800x16 -nolisten tcp -noreset >/dev/stdout 2>&1 &
