@@ -213,6 +213,24 @@ class TelegramBot:
                         self._handle_message(update["message"])
                     self.offset = update_id + 1
                     store.set_runtime_state("telegram_update_offset", str(self.offset))
+            except requests.HTTPError as exc:
+                response = getattr(exc, "response", None)
+                status_code = getattr(response, "status_code", None)
+                description = ""
+                if response is not None:
+                    try:
+                        payload = response.json()
+                        description = str(payload.get("description") or "")[:240]
+                    except Exception:
+                        description = "Telegram returned a non-JSON HTTP error response"
+                logger.warning(
+                    "Telegram polling HTTP error: status=%s description=%s",
+                    status_code,
+                    description or "no description provided",
+                )
+                # A 409 commonly means another getUpdates poller is active, or a
+                # webhook is configured. Keep the bot alive but back off slightly.
+                self.stop_event.wait(8 if status_code == 409 else 3)
             except requests.RequestException as exc:
                 logger.warning("Telegram polling network error: %s", type(exc).__name__)
                 self.stop_event.wait(3)
