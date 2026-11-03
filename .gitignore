@@ -79,3 +79,5 @@ venv/
 # Локальные настройки и промпты пользователя
 feed_settings.json
 kie_prompt.txt
+
+data/
