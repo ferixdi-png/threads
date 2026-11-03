@@ -3,18 +3,72 @@ set -euo pipefail
 
 mkdir -p /data /data/.vnc
 export DISPLAY="${DISPLAY:-:99}"
+export PORT="${PORT:-6080}"
+
+log() {
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"
+}
 
 if [[ -z "${VNC_PASSWORD:-}" || ${#VNC_PASSWORD} -lt 8 ]]; then
-  echo "VNC_PASSWORD must contain at least 8 characters. Set it in .env before starting the server."
+  log "ERROR: VNC_PASSWORD must contain at least 8 characters."
   exit 1
 fi
 
-Xvfb "$DISPLAY" -screen 0 1600x1000x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
-openbox >/tmp/openbox.log 2>&1 &
+# Smaller 16-bit framebuffer saves RAM on Render Free while keeping a usable desktop.
+log "Starting Xvfb on ${DISPLAY} (1280x800x16)"
+Xvfb "$DISPLAY" -screen 0 1280x800x16 -nolisten tcp -noreset >/dev/stdout 2>&1 &
+XVFB_PID=$!
+openbox >/dev/stdout 2>&1 &
+OPENBOX_PID=$!
 sleep 1
-# Legacy VNC password authentication uses the first 8 characters.
+
+# Legacy VNC authentication uses the first 8 characters.
 x11vnc -storepasswd "${VNC_PASSWORD:0:8}" /data/.vnc/passwd >/dev/null
-x11vnc -display "$DISPLAY" -rfbauth /data/.vnc/passwd -localhost -forever -shared -rfbport 5900 -quiet >/tmp/x11vnc.log 2>&1 &
-websockify --web=/usr/share/novnc/ 6080 127.0.0.1:5900 >/tmp/novnc.log 2>&1 &
+log "Starting x11vnc on localhost:5900"
+x11vnc -display "$DISPLAY" -rfbauth /data/.vnc/passwd -localhost -forever -shared -rfbport 5900 -noxdamage -o /dev/stdout >/dev/stdout 2>&1 &
+X11VNC_PID=$!
+
+# Do not expose raw RFB (5900); Render receives only HTTP + WebSocket on $PORT.
+# Wait for the RFB listener before bringing up the WebSocket proxy.
+RFB_READY=0
+for _ in $(seq 1 30); do
+  if python -c 'import socket; s=socket.create_connection(("127.0.0.1", 5900), timeout=1); banner=s.recv(12); s.close(); raise SystemExit(0 if banner.startswith(b"RFB ") else 1)' >/dev/null 2>&1; then
+    RFB_READY=1
+    break
+  fi
+  if ! kill -0 "$X11VNC_PID" 2>/dev/null; then
+    log "ERROR: x11vnc exited before opening port 5900"
+    exit 1
+  fi
+  sleep 1
+done
+if [[ "$RFB_READY" -ne 1 ]]; then
+  log "ERROR: x11vnc did not become ready on 127.0.0.1:5900"
+  exit 1
+fi
+log "x11vnc RFB listener is ready"
+
+log "Starting noVNC/websockify on 0.0.0.0:${PORT}, target 127.0.0.1:5900"
+websockify --verbose --heartbeat=30 --timeout=60 --web=/usr/share/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
+WEBSOCKIFY_PID=$!
+
+# Verify both the public-facing HTTP proxy socket and the private RFB backend are listening.
+PROXY_READY=0
+for _ in $(seq 1 20); do
+  if python -c 'import os,socket; s=socket.create_connection(("127.0.0.1", int(os.environ["PORT"])), timeout=1); s.close()' >/dev/null 2>&1; then
+    PROXY_READY=1
+    break
+  fi
+  if ! kill -0 "$WEBSOCKIFY_PID" 2>/dev/null; then
+    log "ERROR: websockify exited before opening port ${PORT}"
+    exit 1
+  fi
+  sleep 1
+done
+if [[ "$PROXY_READY" -ne 1 ]]; then
+  log "ERROR: websockify did not become ready on port ${PORT}"
+  exit 1
+fi
+log "noVNC proxy is ready; starting FERIXDI Threads server"
 
 exec python -m server.main
