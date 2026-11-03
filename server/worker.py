@@ -488,7 +488,35 @@ class AccountWorker(threading.Thread):
         if not self.page or self.page.is_closed():
             self.bot.send_message("Вкладка браузера пока не готова")
             return
+
         path = config.DATA_DIR / f"browser-account-{self.account_id}.png"
-        self.page.screenshot(path=str(path), full_page=False)
-        self.bot.send_photo(path, caption=f"Текущий экран Threads · аккаунт {self.account_id}")
+        try:
+            # A screenshot timeout must not terminate the account worker and close
+            # the persistent Chromium context. On constrained Render instances,
+            # waiting for all web fonts can exceed Playwright's default 30 seconds.
+            self.page.screenshot(
+                path=str(path),
+                full_page=False,
+                animations="disabled",
+                timeout=10000,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Account %s: browser screenshot timed out/failed: %s",
+                self.account_id,
+                str(exc)[:240],
+            )
+            self.bot.send_message(
+                f"Браузер аккаунта {self.account_id} работает, но скриншот не удалось получить "
+                "за 10 секунд. Сам браузер оставлен запущенным. Открой noVNC и обнови страницу."
+            )
+            return
+
+        if not self.bot.send_photo(
+            path,
+            caption=f"Текущий экран Threads · аккаунт {self.account_id}",
+        ):
+            self.bot.send_message(
+                f"Браузер аккаунта {self.account_id} запущен, но Telegram не принял скриншот."
+            )
 
