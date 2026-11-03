@@ -44,7 +44,7 @@ class ServerController:
                         self.bot.send_message(
                             f"На текущем тарифе Render разрешён только один активный браузер "
                             f"({config.MAX_BROWSER_WORKERS}). Останови другой аккаунт командой /stop, "
-                            "затем запусти нужный."
+                            "дождись пустой очереди, выполни /closebrowser для него и запусти нужный."
                         )
                         return None
                 worker = AccountWorker(self.accounts[account_id], self.bot)
