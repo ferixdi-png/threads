@@ -29,10 +29,10 @@ x11vnc -display "$DISPLAY" -rfbauth /data/.vnc/passwd -localhost -forever -share
 X11VNC_PID=$!
 
 # Do not expose raw RFB (5900); Render receives only HTTP + WebSocket on $PORT.
-# Wait for the RFB listener before bringing up the WebSocket proxy.
+# Check the kernel TCP listen table for the RFB socket without opening a fake VNC client connection.
 RFB_READY=0
 for _ in $(seq 1 30); do
-  if python -c 'import socket; s=socket.create_connection(("127.0.0.1", 5900), timeout=1); banner=s.recv(12); s.close(); raise SystemExit(0 if banner.startswith(b"RFB ") else 1)' >/dev/null 2>&1; then
+  if python -c 'rows=open("/proc/net/tcp").read().splitlines()[1:]; raise SystemExit(0 if any((r.split()[1].endswith(":170C") and r.split()[3]=="0A" and r.split()[1].startswith("0100007F:")) for r in rows) else 1)' >/dev/null 2>&1; then
     RFB_READY=1
     break
   fi
@@ -46,7 +46,7 @@ if [[ "$RFB_READY" -ne 1 ]]; then
   log "ERROR: x11vnc did not become ready on 127.0.0.1:5900"
   exit 1
 fi
-log "x11vnc RFB listener is ready"
+log "x11vnc RFB listener is ready on 127.0.0.1:5900"
 
 log "Starting noVNC/websockify on 0.0.0.0:${PORT}, target 127.0.0.1:5900"
 websockify --verbose --heartbeat=30 --timeout=60 --web=/usr/share/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
