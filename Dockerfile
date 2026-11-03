@@ -6,7 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DISPLAY=:99
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tigervnc-standalone-server tigervnc-tools novnc websockify openbox dbus-x11 fonts-liberation \
+    tigervnc-standalone-server tigervnc-tools websockify openbox dbus-x11 fonts-liberation curl \
+    && mkdir -p /opt/novnc \
+    && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.3.0.tar.gz | tar -xz --strip-components=1 -C /opt/novnc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
