@@ -79,7 +79,7 @@ class AccountWorker(threading.Thread):
         self.context = playwright.chromium.launch_persistent_context(
             user_data_dir=str(self.profile_dir),
             headless=config.BROWSER_HEADLESS,
-            viewport={"width": 1024, "height": 640},
+            viewport={"width": 800, "height": 600},
             args=[
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
@@ -93,7 +93,10 @@ class AccountWorker(threading.Thread):
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--renderer-process-limit=1",
-                "--js-flags=--max-old-space-size=128",
+                "--js-flags=--max-old-space-size=96",
+                "--disable-notifications",
+                "--disable-speech-api",
+                "--disable-features=MediaRouter,Translate,OptimizationHints,AutofillServerCommunication,CertificateTransparencyComponentUpdater,BackForwardCache",
                 "--disable-component-update",
                 "--disable-breakpad",
             ],
