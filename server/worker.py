@@ -79,11 +79,21 @@ class AccountWorker(threading.Thread):
         self.context = playwright.chromium.launch_persistent_context(
             user_data_dir=str(self.profile_dir),
             headless=config.BROWSER_HEADLESS,
-            viewport={"width": 1440, "height": 1000},
+            viewport={"width": 1280, "height": 800},
             args=[
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
                 "--disable-blink-features=AutomationControlled",
+                # Keep the visible browser lean enough for the 512 MiB Render Free tier.
+                "--disable-gpu",
+                "--disable-extensions",
+                "--disable-background-networking",
+                "--disable-default-apps",
+                "--disable-sync",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--renderer-process-limit=2",
+                "--js-flags=--max-old-space-size=192",
             ],
         )
         self.browser = self.context.browser
