@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DISPLAY=:99
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    xvfb x11vnc novnc websockify openbox dbus-x11 fonts-liberation \
+    tigervnc-standalone-server tigervnc-tools novnc websockify openbox dbus-x11 fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
