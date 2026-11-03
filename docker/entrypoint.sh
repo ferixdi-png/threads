@@ -63,7 +63,7 @@ OPENBOX_PID=$!
 sleep 1
 
 log "Starting noVNC/websockify on 0.0.0.0:${PORT}, target 127.0.0.1:5900"
-websockify --verbose --heartbeat=30 --timeout=60 --web=/usr/share/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
+websockify --verbose --heartbeat=30 --web=/usr/share/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
 WEBSOCKIFY_PID=$!
 
 # Verify an actual HTTP response from the noVNC web server.
