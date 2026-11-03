@@ -258,6 +258,8 @@ class TelegramBot:
             self.controller.scan(arg or "1")
         elif command == "/stop":
             self.controller.stop_scan(arg or "all")
+        elif command == "/closebrowser":
+            self.controller.close_browser(arg or "1")
         elif command == "/pause":
             self.controller.pause(arg or "all")
         elif command == "/resume":
@@ -328,6 +330,7 @@ class TelegramBot:
             "/scan all — запустить все включённые аккаунты\n"
             "/stop 1 — остановить сканирование\n"
             "/stop all — остановить все аккаунты\n"
+            "/closebrowser 1 — закрыть браузер и освободить память\n"
             "/pause 1 — пауза\n"
             "/resume 1 — продолжить\n"
             "/status — текущий статус\n"
