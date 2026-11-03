@@ -29,7 +29,7 @@ chmod 600 /data/.vnc/passwd
 
 log "Starting TigerVNC on ${DISPLAY} (1280x800x16), localhost:5900"
 Xtigervnc "$DISPLAY" \
-  -geometry 1280x800 \
+  -geometry 1024x640 \
   -depth 16 \
   -rfbport 5900 \
   -localhost=1 \
