@@ -34,6 +34,7 @@ Xtigervnc "$DISPLAY" \
   -rfbport 5900 \
   -localhost=1 \
   -SecurityTypes VncAuth \
+  -UseBlacklist=0 \
   -PasswordFile /data/.vnc/passwd \
   -desktop "FERIXDI Threads" >/dev/stdout 2>&1 &
 VNC_PID=$!
