@@ -52,10 +52,10 @@ log "Starting noVNC/websockify on 0.0.0.0:${PORT}, target 127.0.0.1:5900"
 websockify --verbose --heartbeat=30 --timeout=60 --web=/usr/share/novnc/ "0.0.0.0:${PORT}" 127.0.0.1:5900 >/dev/stdout 2>&1 &
 WEBSOCKIFY_PID=$!
 
-# Verify both the public-facing HTTP proxy socket and the private RFB backend are listening.
+# Verify an actual HTTP response (not a raw TCP probe that would be forwarded as an RFB client).
 PROXY_READY=0
 for _ in $(seq 1 20); do
-  if python -c 'import os,socket; s=socket.create_connection(("127.0.0.1", int(os.environ["PORT"])), timeout=1); s.close()' >/dev/null 2>&1; then
+  if python -c 'import os,urllib.request; r=urllib.request.urlopen("http://127.0.0.1:"+os.environ["PORT"]+"/vnc.html", timeout=2); raise SystemExit(0 if r.status == 200 else 1)' >/dev/null 2>&1; then
     PROXY_READY=1
     break
   fi
@@ -66,9 +66,9 @@ for _ in $(seq 1 20); do
   sleep 1
 done
 if [[ "$PROXY_READY" -ne 1 ]]; then
-  log "ERROR: websockify did not become ready on port ${PORT}"
+  log "ERROR: noVNC HTTP page did not become ready on port ${PORT}"
   exit 1
 fi
-log "noVNC proxy is ready; starting FERIXDI Threads server"
+log "noVNC HTTP endpoint is ready; starting FERIXDI Threads server"
 
 exec python -m server.main
