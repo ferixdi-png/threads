@@ -92,8 +92,10 @@ class AccountWorker(threading.Thread):
                 "--disable-sync",
                 "--no-first-run",
                 "--no-default-browser-check",
-                "--renderer-process-limit=2",
-                "--js-flags=--max-old-space-size=192",
+                "--renderer-process-limit=1",
+                "--js-flags=--max-old-space-size=128",
+                "--disable-component-update",
+                "--disable-breakpad",
             ],
         )
         self.browser = self.context.browser
