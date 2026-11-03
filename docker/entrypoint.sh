@@ -24,7 +24,7 @@ rm -f "/tmp/.X${DISPLAY_NUMBER}-lock" "/tmp/.X11-unix/X${DISPLAY_NUMBER}"
 
 # TigerVNC provides a standard RFB server; websockify alone handles browser WebSockets.
 # VNC authentication uses the first 8 characters, as required by VncAuth.
-printf '%s\n' "${VNC_PASSWORD:0:8}" | vncpasswd -f > /data/.vnc/passwd
+printf '%s\n' "${VNC_PASSWORD:0:8}" | tigervncpasswd -f > /data/.vnc/passwd
 chmod 600 /data/.vnc/passwd
 
 log "Starting TigerVNC on ${DISPLAY} (1280x800x16), localhost:5900"
