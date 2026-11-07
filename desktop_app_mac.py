@@ -108,7 +108,7 @@ def ensure_account_prompt(account_id):
         except OSError:
             continue
         # Ignore the placeholder left by an earlier build; the built-in app prompt is the baseline.
-        if candidate_text.strip() and "Р”РѕР±Р°РІСЊ СЃСЋРґР° РёРЅРґРёРІРёРґСѓР°Р»СЊРЅС‹Рµ РёРЅСЃС‚СЂСѓРєС†РёРё" not in candidate_text:
+        if candidate_text.strip() and "Добавь сюда индивидуальные инструкции" not in candidate_text:
             source = candidate
             break
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,14 +286,14 @@ def parse_count(value):
         return None
     number = float(match.group(1).replace(",", "."))
     suffix = match.group(2)
-    if suffix in ("Рє", "k"):
+    if suffix in ("к", "k"):
         number *= 1000
     elif suffix in ("м", "m"):
         number *= 1000000
     return int(number)
 
 def extract_likes(element):
-    # Р›Р°Р№РєРё РЅРµ Р°РЅР°Р»РёР·РёСЂСѓСЋС‚СЃСЏ Рё РЅРµ РёСЃРїРѕР»СЊР·СѓСЋС‚СЃСЏ РїСЂРё РѕС‚Р±РѕСЂРµ РїСѓР±Р»РёРєР°С†РёР№.
+    # Лайки не анализируются и не используются при отборе публикаций.
     return None
 
 
@@ -380,7 +380,7 @@ def extract_posts(page, account_id=None):
 
             results.append({
                 "key": key,
-                "author": author or "РђРІС‚РѕСЂ РЅРµ РѕРїСЂРµРґРµР»С‘РЅ",
+                "author": author or "Автор не определён",
                 "text": clean_text,
                 "url": url,
                 "likes": extract_likes(element),
@@ -464,13 +464,13 @@ def scan_worker(account_id=None):
 
 
                         emit("eligible", post=post)
-                        emit("status", text=f"РђРЅР°Р»РёР· РїСѓР±Р»РёРєР°С†РёРё @{post['author']}")
+                        emit("status", text=f"Анализ публикации @{post['author']}")
 
                         try:
                             result = generate_draft(post["text"], account_id=account_id)
                             if result["category"] == "skip" or not result["comment"]:
                                 save_post(post, "skip", "", "skipped")
-                                emit("skipped", message=f"РњРѕРґРµР»СЊ СЂРµС€РёР»Р° РїСЂРѕРїСѓСЃС‚РёС‚СЊ: {post['author']}")
+                                emit("skipped", message=f"Модель решила пропустить: {post['author']}")
                                 continue
 
                             save_post(post, result["category"], result["comment"], "draft")
@@ -505,7 +505,7 @@ def scan_worker(account_id=None):
                                 page.wait_for_timeout(5000)
                                 no_progress_cycles = 0
                             except Exception as recovery_exc:
-                                emit('error', message=f'РќРµ СѓРґР°Р»РѕСЃСЊ РѕР±РЅРѕРІРёС‚СЊ Р»РµРЅС‚Сѓ: {str(recovery_exc)[:180]}')
+                                emit('error', message=f'Не удалось обновить ленту: {str(recovery_exc)[:180]}')
                                 time.sleep(5)
 
                     # Переходим ниже по ленте только прокруткой страницы.
@@ -513,7 +513,7 @@ def scan_worker(account_id=None):
                         page.mouse.wheel(0, 1100)
                         page.wait_for_timeout(1500)
                     except Exception as exc:
-                        emit("log", message=f"РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРєСЂСѓС‚РёС‚СЊ Р»РµРЅС‚Сѓ: {str(exc)[:120]}")
+                        emit("log", message=f"Не удалось прокрутить ленту: {str(exc)[:120]}")
 
                 except Exception as exc:
                     consecutive_read_errors += 1
@@ -526,7 +526,7 @@ def scan_worker(account_id=None):
                             consecutive_read_errors = 0
                             no_progress_cycles = 0
                         except Exception as recovery_exc:
-                            emit('error', message=f'Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ РЅРµ СѓРґР°Р»РѕСЃСЊ: {str(recovery_exc)[:180]}')
+                            emit('error', message=f'Восстановление не удалось: {str(recovery_exc)[:180]}')
                             time.sleep(10)
                     else:
                         time.sleep(3)
@@ -534,7 +534,7 @@ def scan_worker(account_id=None):
             emit("status", text="Остановлено")
 
     except Exception as exc:
-        emit("fatal", message=f"РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕРґРєР»СЋС‡РёС‚СЊСЃСЏ Рє Р±СЂР°СѓР·РµСЂСѓ: {str(exc)[:300]}")
+        emit("fatal", message=f"Не удалось подключиться к браузеру: {str(exc)[:300]}")
     finally:
         emit("finished")
 
@@ -598,7 +598,7 @@ class ThreadsApp:
 
         progress_frame = tk.Frame(root, bg="#080A0B")
         progress_frame.pack(fill="x", padx=24, pady=(14, 5))
-        self.progress_text = tk.Label(progress_frame, text="Р¦РёРєР» СЃРєР°РЅРёСЂРѕРІР°РЅРёСЏ: РѕР¶РёРґР°РµС‚ Р·Р°РїСѓСЃРєР°",
+        self.progress_text = tk.Label(progress_frame, text="Цикл сканирования: ожидает запуска",
              bg="#080A0B", fg="#D5D5D5", font=("Segoe UI", 10))
         self.progress_text.pack(anchor="w", pady=(0, 7))
         self.progress = ttk.Progressbar(progress_frame, mode="determinate", maximum=100)
@@ -608,17 +608,17 @@ class ThreadsApp:
         controls.pack(fill="x", padx=22, pady=8)
         run_row = tk.Frame(controls, bg="#080A0B")
         run_row.pack(fill="x", pady=(0, 6))
-        self.start_btn = ttk.Button(run_row, text="в–¶ Р—Р°РїСѓСЃС‚РёС‚СЊ СЃРєР°РЅРёСЂРѕРІР°РЅРёРµ", command=self.start)
+        self.start_btn = ttk.Button(run_row, text="▶ Запустить сканирование", command=self.start)
         self.start_btn.pack(side="left", padx=(0, 8))
         self.pause_btn = ttk.Button(run_row, text="Ⅱ Пауза", command=self.toggle_pause, state="disabled")
         self.pause_btn.pack(side="left", padx=4)
-        self.stop_btn = ttk.Button(run_row, text="в–  РЎС‚РѕРї", command=self.stop, state="disabled")
+        self.stop_btn = ttk.Button(run_row, text="■ РЎС‚РѕРї", command=self.stop, state="disabled")
         self.stop_btn.pack(side="left", padx=4)
         tools_row = tk.Frame(controls, bg="#080A0B")
         tools_row.pack(fill="x")
         for label, command in [
-            ("АккаунтС‹ Threads (РґРѕ 5)", self.open_accounts_manager),
-            ("РљР»СЋС‡ KIE AI", self.open_kie_key_settings),
+            ("Аккаунты Threads (до 5)", self.open_accounts_manager),
+            ("Ключ KIE AI", self.open_kie_key_settings),
         ]:
             ttk.Button(tools_row, text=label, command=command).pack(side="left", padx=(0, 6))
 
@@ -637,7 +637,7 @@ class ThreadsApp:
         tk.Label(log_header, text="\u0416\u0423\u0420\u041d\u0410\u041b \u0421\u041e\u0411\u042b\u0422\u0418\u0419", bg="#111416", fg="#FFFFFF",
                  font=("Segoe UI", 11, "bold")).pack(side="left")
 
-        tk.Button(log_header, text="РљРѕРїРёСЂРѕРІР°С‚СЊ РІСЃС‘", command=self.copy_log,
+        tk.Button(log_header, text="Копировать всё", command=self.copy_log,
                   bg="#C41F48", fg="#FFFFFF", activebackground="#A7193B",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   padx=10, pady=5, cursor="hand2",
@@ -673,7 +673,7 @@ class ThreadsApp:
 
         actions = tk.Frame(right, bg="#111416")
         actions.pack(fill="x", padx=12, pady=4)
-        ttk.Button(actions, text="РљРѕРїРёСЂРѕРІР°С‚СЊ РѕС‚РІРµС‚", command=self.copy_comment).pack(fill="x", pady=3)
+        ttk.Button(actions, text="Копировать ответ", command=self.copy_comment).pack(fill="x", pady=3)
         ttk.Button(actions, text="Открыть публикацию", command=self.open_post).pack(fill="x", pady=3)
         ttk.Button(actions, text="Подготовить ответ в Threads",
                    command=self.prepare_reply).pack(fill="x", pady=3)
@@ -757,7 +757,7 @@ class ThreadsApp:
             self.log_event(f"Открываю браузер с отдельным постоянным профилем: {BROWSER_PROFILE}")
             self.footer.configure(text="Войди в Threads в открывшемся окне, затем нажми «Проверить авторизацию».")
         except Exception as exc:
-            messagebox.showerror("РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ Р±СЂР°СѓР·РµСЂ", str(exc))
+            messagebox.showerror("Не удалось открыть браузер", str(exc))
 
     def check_threads_auth(self):
         def check():
@@ -774,7 +774,7 @@ class ThreadsApp:
                     page.bring_to_front()
                     url = page.url.lower()
                     body = page.locator("body").inner_text(timeout=8000).lower()
-                    login_markers = ("log in", "sign up", "РІРѕР№С‚Рё", "Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°С‚СЊСЃСЏ")
+                    login_markers = ("log in", "sign up", "войти", "зарегистрироваться")
                     logged_out = any(x in url for x in ("/login", "/accounts/login")) or (
                         any(x in body for x in login_markers) and "create account" in body
                     )
@@ -784,7 +784,7 @@ class ThreadsApp:
                         ))
                     else:
                         self.root.after(0, lambda: messagebox.showinfo(
-                            "Threads РїРѕРґРєР»СЋС‡С‘РЅ", "РЎС‚СЂР°РЅРёС†Р° Threads РѕС‚РєСЂС‹С‚Р°. РЇРІРЅС‹С… РїСЂРёР·РЅР°РєРѕРІ СЌРєСЂР°РЅР° РІС…РѕРґР° РЅРµ РЅР°Р№РґРµРЅРѕ."
+                            "Threads подключён", "РЎС‚СЂР°РЅРёС†Р° Threads открыта. Явных признаков экрана входа не найдено."
                         ))
                         self.root.after(0, lambda: self.log_event("Проверка Threads: страница доступна, явный экран входа не обнаружен."))
             except Exception as exc:
@@ -813,7 +813,7 @@ class ThreadsApp:
 
     def open_kie_key_settings(self):
         win = tk.Toplevel(self.root)
-        win.title("РљР»СЋС‡ KIE AI")
+        win.title("Ключ KIE AI")
         win.configure(bg="#111416")
         win.resizable(False, False)
         win.transient(self.root)
@@ -859,11 +859,11 @@ class ThreadsApp:
                     os.environ["KIE_API_KEY"] = key
                 else:
                     os.environ.pop("KIE_API_KEY", None)
-                self.log_event("РљР»СЋС‡ KIE AI СЃРѕС…СЂР°РЅС‘РЅ РІ .env." if key else "РљР»СЋС‡ KIE AI СѓРґР°Р»С‘РЅ РёР· .env.")
+                self.log_event("Ключ KIE AI сохранён в .env." if key else "Ключ KIE AI удалён из .env.")
                 messagebox.showinfo("KIE AI", "Ключ сохранён. Он будет применён при следующей генерации.", parent=win)
                 win.destroy()
             except Exception as exc:
-                messagebox.showerror("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕС…СЂР°РЅРёС‚СЊ РєР»СЋС‡", str(exc), parent=win)
+                messagebox.showerror("Не удалось сохранить ключ", str(exc), parent=win)
         buttons = tk.Frame(frame, bg="#111416")
         buttons.pack(fill="x", pady=(8, 0))
         ttk.Button(buttons, text="РЎРѕС…СЂР°РЅРёС‚СЊ", command=save_key).pack(side="left")
@@ -907,7 +907,7 @@ class ThreadsApp:
             self.footer.configure(text="Открываю Threads и проверяю авторизацию…")
             self.log_event("Открываю браузер Threads; после запуска автоматически проверю авторизацию.")
         except Exception as exc:
-            messagebox.showerror("РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ Р±СЂР°СѓР·РµСЂ", str(exc))
+            messagebox.showerror("Не удалось открыть браузер", str(exc))
             return
 
         def wait_and_check():
@@ -924,7 +924,7 @@ class ThreadsApp:
                         page.bring_to_front()
                         url = page.url.lower()
                         body = page.locator("body").inner_text(timeout=5000).lower()
-                        login_markers = ("log in", "sign up", "РІРѕР№С‚Рё", "Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°С‚СЊСЃСЏ")
+                        login_markers = ("log in", "sign up", "войти", "зарегистрироваться")
                         logged_out = any(x in url for x in ("/login", "/accounts/login")) or (
                             any(x in body for x in login_markers) and "create account" in body
                         )
@@ -936,11 +936,11 @@ class ThreadsApp:
                             self.root.after(0, lambda: messagebox.showinfo(
                                 "Threads подключён", "Браузер открыт, явных признаков экрана входа не найдено."
                             ))
-                            self.root.after(0, lambda: self.log_event("Threads: Р±СЂР°СѓР·РµСЂ РѕС‚РєСЂС‹С‚, СЏРІРЅС‹Р№ СЌРєСЂР°РЅ РІС…РѕРґР° РЅРµ РѕР±РЅР°СЂСѓР¶РµРЅ."))
+                            self.root.after(0, lambda: self.log_event("Threads: браузер открыт, явный экран входа не обнаружен."))
                         return
                 except Exception as exc:
                     last_error = str(exc)
-            msg = last_error or "РќРµ СѓРґР°Р»РѕСЃСЊ РЅР°Р№С‚Рё РІРєР»Р°РґРєСѓ Threads РїРѕСЃР»Рµ Р·Р°РїСѓСЃРєР°."
+            msg = last_error or "Не удалось найти вкладку Threads после запуска."
             self.root.after(0, lambda msg=msg: messagebox.showwarning(
                 "Браузер открыт", "Не удалось автоматически подтвердить авторизацию. Проверь страницу Threads вручную.\\n\\n" + msg[:250]
             ))
@@ -950,17 +950,17 @@ class ThreadsApp:
         try:
             url = page.url.lower()
             body = page.locator("body").inner_text(timeout=8000).lower()
-            login_markers = ("log in", "sign up", "РІРѕР№С‚Рё", "Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°С‚СЊСЃСЏ")
+            login_markers = ("log in", "sign up", "войти", "зарегистрироваться")
             logged_out = any(x in url for x in ("/login", "/accounts/login")) or (
                 any(x in body for x in login_markers) and "create account" in body
             )
             if logged_out:
                 messagebox.showwarning("Нужна авторизация", "Войди в Threads в открытом браузере и нажми эту же кнопку ещё раз.")
             else:
-                messagebox.showinfo("Threads РїРѕРґРєР»СЋС‡С‘РЅ", "Threads РѕС‚РєСЂС‹С‚. РЇРІРЅС‹С… РїСЂРёР·РЅР°РєРѕРІ СЌРєСЂР°РЅР° РІС…РѕРґР° РЅРµ РЅР°Р№РґРµРЅРѕ.")
+                messagebox.showinfo("Threads подключён", "Threads открыт. Явных признаков экрана входа не найдено.")
                 self.log_event("Проверка Threads: страница доступна, явный экран входа не обнаружен.")
         except Exception as exc:
-            messagebox.showerror("РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРІРµСЂРёС‚СЊ Threads", str(exc)[:350])
+            messagebox.showerror("Не удалось проверить Threads", str(exc)[:350])
 
     def open_prompt_file(self):
         if not PROMPT_PATH.exists():
@@ -980,13 +980,13 @@ class ThreadsApp:
     def open_accounts_manager(self):
         """Scrollable manager for five profiles, per-account settings/prompts and parallel scanning."""
         win = tk.Toplevel(self.root)
-        win.title("АккаунтС‹ Threads")
+        win.title("Аккаунты Threads")
         win.geometry("850x690")
         win.minsize(760, 540)
         win.transient(self.root)
         outer = ttk.Frame(win, padding=14)
         outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="РђРљРљРђРЈРќРўР« THREADS", font=("Segoe UI", 15, "bold")).pack(anchor="w")
+        ttk.Label(outer, text="АККАУНТЫ THREADS", font=("Segoe UI", 15, "bold")).pack(anchor="w")
         ttk.Label(outer, text="До 5 профилей. У каждого свои фильтры ленты и собственный промпт KIE AI.", wraplength=800).pack(anchor="w", pady=(4, 10))
         cfg = load_accounts_config()
         # Create all five prompts up front from account 1 / the original prompt, without overwriting edits.
@@ -1031,7 +1031,7 @@ class ThreadsApp:
             folder.mkdir(parents=True, exist_ok=True)
             try:
                 subprocess.Popen([str(exe), f"--user-data-dir={folder}", f"--remote-debugging-port={account['port']}", "--no-first-run", "--new-window", "https://www.threads.com/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                status_labels[account["id"]].configure(text=f"Р—Р°РїСѓС‰РµРЅ В· РїРѕСЂС‚ {account['port']}")
+                status_labels[account["id"]].configure(text=f"Запущен В· порт {account['port']}")
                 self.log_event(f"Открыт профиль {account['name']}; выполни вход в Threads в этом окне.")
             except Exception as exc:
                 messagebox.showerror("Ошибка запуска браузера", str(exc), parent=win)
@@ -1074,14 +1074,14 @@ class ThreadsApp:
             row.pack(fill="x", pady=5)
             top = ttk.Frame(row)
             top.pack(fill="x")
-            ttk.Radiobutton(top, text="РђРєС‚РёРІРЅС‹Р№ РїСЂРѕС„РёР»СЊ", variable=active_var, value=account["id"], command=lambda a=account: activate(a, True)).pack(side="left")
-            ttk.Checkbutton(top, text="Р—Р°РїСѓСЃС‚РёС‚СЊ СЃРєР°РЅРёСЂРѕРІР°РЅРёРµ", variable=selected_vars[account["id"]]).pack(side="left", padx=(12, 0))
+            ttk.Radiobutton(top, text="Активный профиль", variable=active_var, value=account["id"], command=lambda a=account: activate(a, True)).pack(side="left")
+            ttk.Checkbutton(top, text="Запустить сканирование", variable=selected_vars[account["id"]]).pack(side="left", padx=(12, 0))
             status_labels[account["id"]] = ttk.Label(top, text=f"Порт {account['port']}")
             status_labels[account["id"]].pack(side="right", padx=6)
             buttons = ttk.Frame(row)
             buttons.pack(fill="x", pady=(7, 0))
             ttk.Button(buttons, text="Открыть / войти", command=lambda a=account: launch_account(a)).pack(side="left", padx=(0, 6))
-            ttk.Button(buttons, text="РќР°СЃС‚СЂРѕР№РєРё Р»РµРЅС‚С‹", command=lambda a=account: (activate(a), self.open_feed_settings())).pack(side="left", padx=6)
+            ttk.Button(buttons, text="Настройки ленты", command=lambda a=account: (activate(a), self.open_feed_settings())).pack(side="left", padx=6)
             ttk.Button(buttons, text="Промпт KIE AI", command=lambda a=account: open_account_prompt(a)).pack(side="left", padx=6)
 
         footer = ttk.Frame(outer)
@@ -1106,7 +1106,7 @@ class ThreadsApp:
                 return
             self.start_accounts([int(i) for i in ids])
             win.destroy()
-        ttk.Button(footer, text="в–¶ Р—Р°РїСѓСЃС‚РёС‚СЊ РІС‹Р±СЂР°РЅРЅС‹Рµ", command=start_selected).pack(side="right", padx=(8, 0))
+        ttk.Button(footer, text="▶ Запустить выбранные", command=start_selected).pack(side="right", padx=(8, 0))
 
     def open_feed_settings(self):
         import tkinter as tk
@@ -1229,7 +1229,7 @@ class ThreadsApp:
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
         self.root.update()
-        messagebox.showinfo("Р–СѓСЂРЅР°Р» СЃРєРѕРїРёСЂРѕРІР°РЅ",
+        messagebox.showinfo("Журнал скопирован",
                             "Весь журнал скопирован. Теперь вставь его сюда сочетанием Ctrl+V.")
 
     def show_log_menu(self, event):
@@ -1237,10 +1237,10 @@ class ThreadsApp:
                        bg="#111416", fg="#FFFFFF",
                        activebackground="#C41F48",
                        activeforeground="#FFFFFF")
-        menu.add_command(label="Р’С‹РґРµР»РёС‚СЊ РІСЃС‘", command=self.select_all_log)
-        menu.add_command(label="РљРѕРїРёСЂРѕРІР°С‚СЊ РІС‹РґРµР»РµРЅРЅРѕРµ",
+        menu.add_command(label="Выделить всё", command=self.select_all_log)
+        menu.add_command(label="Копировать выделенное",
                          command=self.copy_selected_log)
-        menu.add_command(label="РљРѕРїРёСЂРѕРІР°С‚СЊ РІРµСЃСЊ Р¶СѓСЂРЅР°Р»", command=self.copy_log)
+        menu.add_command(label="Копировать весь журнал", command=self.copy_log)
         menu.tk_popup(event.x_root, event.y_root)
         return "break"
 
@@ -1297,7 +1297,7 @@ class ThreadsApp:
         self.progress_text.configure(text="Подключение и начало нового цикла…")
         worker = threading.Thread(target=scan_worker, daemon=True)
         worker.start()
-        self.log_event("Р—Р°РїСѓСЃРє СЃРєР°РЅРёСЂРѕРІР°РЅРёСЏ.")
+        self.log_event("Запуск сканирования.")
 
     def start_accounts(self, account_ids):
         global worker
@@ -1305,7 +1305,7 @@ class ThreadsApp:
         if not account_ids:
             return
         if worker and worker.is_alive():
-            messagebox.showwarning("РЎРєР°РЅРёСЂРѕРІР°РЅРёРµ СѓР¶Рµ Р·Р°РїСѓС‰РµРЅРѕ", "РЎРЅР°С‡Р°Р»Р° РѕСЃС‚Р°РЅРѕРІРё С‚РµРєСѓС‰РёР№ Р·Р°РїСѓСЃРє.")
+            messagebox.showwarning("РЎРєР°РЅРёСЂРѕРІР°РЅРёРµ уже запущено", "РЎРЅР°С‡Р°Р»Р° останови текущий запуск.")
             return
         stop_event.clear()
         pause_event.clear()
@@ -1337,7 +1337,7 @@ class ThreadsApp:
             self.paused = False
             self.pause_btn.configure(text="Ⅱ Пауза")
             self.status_label.configure(text="● РАБОТАЕТ", fg="#6CA9D4")
-            self.log_event("Р Р°Р±РѕС‚Р° РїСЂРѕРґРѕР»Р¶РµРЅР°.")
+            self.log_event("Р абота продолжена.")
         else:
             pause_event.set()
             self.paused = True
@@ -1353,7 +1353,7 @@ class ThreadsApp:
 
     def copy_comment(self):
         if not self.selected_comment:
-            messagebox.showinfo("РќРµС‚ РѕС‚РІРµС‚Р°", "РЎРЅР°С‡Р°Р»Р° Р·Р°РїСѓСЃС‚Рё СЃРєР°РЅРёСЂРѕРІР°РЅРёРµ Рё РґРѕР¶РґРёСЃСЊ РѕС‚РІРµС‚Р°.")
+            messagebox.showinfo("Нет ответа", "РЎРЅР°С‡Р°Р»Р° запусти сканирование и дождись ответа.")
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(self.selected_comment)
@@ -1363,14 +1363,14 @@ class ThreadsApp:
         if self.selected_url:
             webbrowser.open(self.selected_url)
         else:
-            messagebox.showinfo("РќРµС‚ СЃСЃС‹Р»РєРё", "РЈ СЌС‚РѕР№ РїСѓР±Р»РёРєР°С†РёРё РЅРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ СЃСЃС‹Р»РєСѓ.")
+            messagebox.showinfo("Нет ссылки", "У этой публикации не удалось определить ссылку.")
 
     def prepare_reply(self):
         """Открывает публикацию и вставляет выбранный ответ в поле ответа Threads."""
         if not self.selected_comment or not self.selected_url:
             messagebox.showinfo(
-                "РќРµС‚ РѕС‚РІРµС‚Р°",
-                "РЎРЅР°С‡Р°Р»Р° РґРѕР¶РґРёСЃСЊ РіРѕС‚РѕРІРѕРіРѕ РѕС‚РІРµС‚Р° РґР»СЏ РїСѓР±Р»РёРєР°С†РёРё."
+                "Нет ответа",
+                "РЎРЅР°С‡Р°Р»Р° дождись готового ответа для публикации."
             )
             return
 
@@ -1421,13 +1421,13 @@ class ThreadsApp:
                     except Exception:
                         raise RuntimeError(
                             "Поле ответа не найдено. Проверь, что публикация "
-                            "РѕС‚РєСЂС‹Р»Р°СЃСЊ Рё Threads Р·Р°РіСЂСѓР·РёР»СЃСЏ."
+                            "открылась и Threads загрузился."
                         )
 
                     if await field.count() != 1:
                         raise RuntimeError(
-                            "РќР°Р№РґРµРЅРѕ РЅРµСЃРєРѕР»СЊРєРѕ РїРѕР»РµР№ РѕС‚РІРµС‚Р°. РўРµРєСЃС‚ РЅРµ РІСЃС‚Р°РІР»РµРЅ, "
-                            "С‡С‚РѕР±С‹ РёР·Р±РµР¶Р°С‚СЊ РѕС€РёР±РєРё."
+                            "Найдено несколько полей ответа. Текст не вставлен, "
+                            "чтобы избежать ошибки."
                         )
 
                     await field.click()
@@ -1442,11 +1442,11 @@ class ThreadsApp:
             )
 
         except Exception as exc:
-            messagebox.showerror("РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕРґРіРѕС‚РѕРІРёС‚СЊ РѕС‚РІРµС‚", str(exc))
+            messagebox.showerror("Не удалось подготовить ответ", str(exc))
 
     def mark_sent(self):
         if not self.selected_comment or not self.selected_url:
-            messagebox.showinfo("РќРµС‚ РѕС‚РІРµС‚Р°", "РЎРЅР°С‡Р°Р»Р° РІС‹Р±РµСЂРё РїРѕРґРіРѕС‚РѕРІР»РµРЅРЅС‹Р№ РѕС‚РІРµС‚.")
+            messagebox.showinfo("Нет ответа", "РЎРЅР°С‡Р°Р»Р° выбери подготовленный ответ.")
             return
         if not messagebox.askyesno(
             "Подтверждение",
@@ -1478,7 +1478,7 @@ class ThreadsApp:
                         self.account_statuses[int(account_id)] = data["text"]
                     active = sorted(self.active_account_ids)
                     if len(active) > 1:
-                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р Р°Р±РѕС‚Р°РµС‚')}" for i in active)
+                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р аботает')}" for i in active)
                         self.footer.configure(text=details[:500])
                     else:
                         self.footer.configure(text=data["text"])
@@ -1531,7 +1531,7 @@ class ThreadsApp:
                     self.schedule_autopublish(post, result)
                 elif kind == "wait":
                     self.progress.configure(value=0)
-                    self.progress_text.configure(text=f"РЎР»РµРґСѓСЋС‰Р°СЏ РіРµРЅРµСЂР°С†РёСЏ С‡РµСЂРµР· {data['seconds']} СЃРµРє.")
+                    self.progress_text.configure(text=f"РЎР»РµРґСѓСЋС‰Р°СЏ генерация через {data['seconds']} сек.")
                 elif kind == "countdown":
                     self.progress_text.configure(text=f"Пауза между генерациями: {data['seconds']} сек.")
                     self.progress.configure(value=100 * (1 - data["seconds"] / 90))
@@ -1552,10 +1552,10 @@ class ThreadsApp:
                         self.stop_btn.configure(state="disabled")
                         self.status_label.configure(text="● ОСТАНОВЛЕНО", fg="#D0D0D0")
                         self.footer.configure(text="Остановлено · результаты сохранены в локальной базе")
-                        self.log_event("Р’СЃРµ Р·Р°РїСѓС‰РµРЅРЅС‹Рµ Р°РєРєР°СѓРЅС‚С‹ Р·Р°РІРµСЂС€РёР»Рё СЂР°Р±РѕС‚Сѓ.")
+                        self.log_event("Все запущенные аккаунты завершили работу.")
                     else:
                         self.status_label.configure(text=f"● РАБОТАЕТ · аккаунтов: {len(self.active_account_ids)}", fg="#6CA9D4")
-                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р Р°Р±РѕС‚Р°РµС‚')}" for i in sorted(self.active_account_ids))
+                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р аботает')}" for i in sorted(self.active_account_ids))
                         self.footer.configure(text=details[:500])
         except queue.Empty:
             pass
@@ -1666,14 +1666,14 @@ class ThreadsApp:
             finish_action(item)
             finish_actions_for_post(post)
             self.log_event(
-                f"Threads: РѕС‚РІРµС‚ РїРѕРґС‚РІРµСЂР¶РґС‘РЅ РґР»СЏ @{post.get('author', 'unknown')}. "
-                "РЎС‡С‘С‚С‡РёРє РѕР±РЅРѕРІР»С‘РЅ С‚РѕР»СЊРєРѕ РїРѕСЃР»Рµ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёСЏ РїСѓР±Р»РёРєР°С†РёРё."
+                f"Threads: ответ подтверждён для @{post.get('author', 'unknown')}. "
+                "РЎС‡С‘С‚С‡РёРє обновлён только после подтверждения публикации."
             )
 
         except Exception as exc:
             release_action(item)
             self.log_event(
-                f"Threads: РѕС€РёР±РєР° РїСѓР±Р»РёРєР°С†РёРё: {str(exc)[:220]}"
+                f"Threads: ошибка публикации: {str(exc)[:220]}"
             )
 
     def schedule_autopublish(self, post, result):
