@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - main
+      - fix/mac-cyrillic-mojibake-20261107
 
 permissions:
   contents: read
