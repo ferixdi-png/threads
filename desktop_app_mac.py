@@ -1031,7 +1031,7 @@ class ThreadsApp:
             folder.mkdir(parents=True, exist_ok=True)
             try:
                 subprocess.Popen([str(exe), f"--user-data-dir={folder}", f"--remote-debugging-port={account['port']}", "--no-first-run", "--new-window", "https://www.threads.com/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                status_labels[account["id"]].configure(text=f"Запущен В· порт {account['port']}")
+                status_labels[account["id"]].configure(text=f"Запущен · порт {account['port']}")
                 self.log_event(f"Открыт профиль {account['name']}; выполни вход в Threads в этом окне.")
             except Exception as exc:
                 messagebox.showerror("Ошибка запуска браузера", str(exc), parent=win)
