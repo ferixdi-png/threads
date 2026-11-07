@@ -612,7 +612,7 @@ class ThreadsApp:
         self.start_btn.pack(side="left", padx=(0, 8))
         self.pause_btn = ttk.Button(run_row, text="Ⅱ Пауза", command=self.toggle_pause, state="disabled")
         self.pause_btn.pack(side="left", padx=4)
-        self.stop_btn = ttk.Button(run_row, text="■ РЎС‚РѕРї", command=self.stop, state="disabled")
+        self.stop_btn = ttk.Button(run_row, text="■ Стоп", command=self.stop, state="disabled")
         self.stop_btn.pack(side="left", padx=4)
         tools_row = tk.Frame(controls, bg="#080A0B")
         tools_row.pack(fill="x")
@@ -784,7 +784,7 @@ class ThreadsApp:
                         ))
                     else:
                         self.root.after(0, lambda: messagebox.showinfo(
-                            "Threads подключён", "РЎС‚СЂР°РЅРёС†Р° Threads открыта. Явных признаков экрана входа не найдено."
+                            "Threads подключён", "Страница Threads открыта. Явных признаков экрана входа не найдено."
                         ))
                         self.root.after(0, lambda: self.log_event("Проверка Threads: страница доступна, явный экран входа не обнаружен."))
             except Exception as exc:
@@ -866,7 +866,7 @@ class ThreadsApp:
                 messagebox.showerror("Не удалось сохранить ключ", str(exc), parent=win)
         buttons = tk.Frame(frame, bg="#111416")
         buttons.pack(fill="x", pady=(8, 0))
-        ttk.Button(buttons, text="РЎРѕС…СЂР°РЅРёС‚СЊ", command=save_key).pack(side="left")
+        ttk.Button(buttons, text="Сохранить", command=save_key).pack(side="left")
         ttk.Button(buttons, text="Отмена", command=win.destroy).pack(side="right")
         win.bind("<Return>", lambda _event: save_key())
 
@@ -1065,7 +1065,7 @@ class ThreadsApp:
                     messagebox.showerror("Ошибка сохранения", str(exc), parent=editor)
             buttons = ttk.Frame(body)
             buttons.pack(fill="x", pady=(10, 0))
-            ttk.Button(buttons, text="РЎРѕС…СЂР°РЅРёС‚СЊ", command=save_prompt).pack(side="right", padx=(6, 0))
+            ttk.Button(buttons, text="Сохранить", command=save_prompt).pack(side="right", padx=(6, 0))
             ttk.Button(buttons, text="Отмена", command=editor.destroy).pack(side="right")
             editor.grab_set()
 
@@ -1305,7 +1305,7 @@ class ThreadsApp:
         if not account_ids:
             return
         if worker and worker.is_alive():
-            messagebox.showwarning("РЎРєР°РЅРёСЂРѕРІР°РЅРёРµ уже запущено", "РЎРЅР°С‡Р°Р»Р° останови текущий запуск.")
+            messagebox.showwarning("Сканирование уже запущено", "Сначала останови текущий запуск.")
             return
         stop_event.clear()
         pause_event.clear()
@@ -1353,7 +1353,7 @@ class ThreadsApp:
 
     def copy_comment(self):
         if not self.selected_comment:
-            messagebox.showinfo("Нет ответа", "РЎРЅР°С‡Р°Р»Р° запусти сканирование и дождись ответа.")
+            messagebox.showinfo("Нет ответа", "Сначала запусти сканирование и дождись ответа.")
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(self.selected_comment)
@@ -1370,7 +1370,7 @@ class ThreadsApp:
         if not self.selected_comment or not self.selected_url:
             messagebox.showinfo(
                 "Нет ответа",
-                "РЎРЅР°С‡Р°Р»Р° дождись готового ответа для публикации."
+                "Сначала дождись готового ответа для публикации."
             )
             return
 
@@ -1446,7 +1446,7 @@ class ThreadsApp:
 
     def mark_sent(self):
         if not self.selected_comment or not self.selected_url:
-            messagebox.showinfo("Нет ответа", "РЎРЅР°С‡Р°Р»Р° выбери подготовленный ответ.")
+            messagebox.showinfo("Нет ответа", "Сначала выбери подготовленный ответ.")
             return
         if not messagebox.askyesno(
             "Подтверждение",
@@ -1515,7 +1515,7 @@ class ThreadsApp:
                     self.update_daily("generated")
                     self.update_daily("saved")
                     self.post_label.configure(
-                        text=f"@{post['author']}\\n{post['url']}\\nРЎС‚РёР»СЊ: {result['label']}"
+                        text=f"@{post['author']}\\n{post['url']}\\nСтиль: {result['label']}"
                     )
                     self.comment.configure(state="normal")
                     self.comment.delete("1.0", "end")
@@ -1667,7 +1667,7 @@ class ThreadsApp:
             finish_actions_for_post(post)
             self.log_event(
                 f"Threads: ответ подтверждён для @{post.get('author', 'unknown')}. "
-                "РЎС‡С‘С‚С‡РёРє обновлён только после подтверждения публикации."
+                "Счётчик обновлён только после подтверждения публикации."
             )
 
         except Exception as exc:
