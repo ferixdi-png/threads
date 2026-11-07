@@ -1337,7 +1337,7 @@ class ThreadsApp:
             self.paused = False
             self.pause_btn.configure(text="Ⅱ Пауза")
             self.status_label.configure(text="● РАБОТАЕТ", fg="#6CA9D4")
-            self.log_event("Р абота продолжена.")
+            self.log_event("Работа продолжена.")
         else:
             pause_event.set()
             self.paused = True
@@ -1478,7 +1478,7 @@ class ThreadsApp:
                         self.account_statuses[int(account_id)] = data["text"]
                     active = sorted(self.active_account_ids)
                     if len(active) > 1:
-                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р аботает')}" for i in active)
+                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Работает')}" for i in active)
                         self.footer.configure(text=details[:500])
                     else:
                         self.footer.configure(text=data["text"])
@@ -1555,7 +1555,7 @@ class ThreadsApp:
                         self.log_event("Все запущенные аккаунты завершили работу.")
                     else:
                         self.status_label.configure(text=f"● РАБОТАЕТ · аккаунтов: {len(self.active_account_ids)}", fg="#6CA9D4")
-                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Р аботает')}" for i in sorted(self.active_account_ids))
+                        details = " | ".join(f"Аккаунт {i}: {self.account_statuses.get(i, 'Работает')}" for i in sorted(self.active_account_ids))
                         self.footer.configure(text=details[:500])
         except queue.Empty:
             pass
