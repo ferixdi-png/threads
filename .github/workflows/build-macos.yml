@@ -1,14 +1,29 @@
-﻿name: Build Ferixdi Threads for macOS
+name: Build Ferixdi Threads for macOS
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'desktop_app_mac.py'
+      - 'app.py'
+      - 'telegram_integration.py'
+      - 'browser.py'
+      - 'FerixdiThreads_mac.spec'
+      - 'requirements.txt'
+      - '.github/workflows/build-macos.yml'
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-macos:
     runs-on: macos-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -18,6 +33,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
 
       - name: Check Tkinter
         run: python -c "import tkinter; print('Tkinter OK')"
@@ -28,8 +44,14 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
+      - name: Check Python syntax
+        run: python -m compileall -q desktop_app_mac.py app.py telegram_integration.py browser.py
+
       - name: Build macOS application
         run: pyinstaller --clean --noconfirm FerixdiThreads_mac.spec
+
+      - name: Verify application bundle
+        run: test -d "dist/Ferixdi Threads.app"
 
       - name: Create DMG
         run: |
@@ -46,3 +68,4 @@ jobs:
           name: Ferixdi-Threads-macOS
           path: dist/Ferixdi-Threads-macOS.dmg
           if-no-files-found: error
+          retention-days: 14
