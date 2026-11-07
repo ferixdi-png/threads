@@ -286,14 +286,14 @@ def parse_count(value):
         return None
     number = float(match.group(1).replace(",", "."))
     suffix = match.group(2)
-    if suffix in ("Рє", "k"):
+    if suffix in ("к", "k"):
         number *= 1000
     elif suffix in ("м", "m"):
         number *= 1000000
     return int(number)
 
 def extract_likes(element):
-    # Лайки не анализируются Рё не используются при отборе публикаций.
+    # Лайки не анализируются и не используются при отборе публикаций.
     return None
 
 
@@ -534,7 +534,7 @@ def scan_worker(account_id=None):
             emit("status", text="Остановлено")
 
     except Exception as exc:
-        emit("fatal", message=f"Не удалось подключиться Рє браузеру: {str(exc)[:300]}")
+        emit("fatal", message=f"Не удалось подключиться к браузеру: {str(exc)[:300]}")
     finally:
         emit("finished")
 
@@ -859,7 +859,7 @@ class ThreadsApp:
                     os.environ["KIE_API_KEY"] = key
                 else:
                     os.environ.pop("KIE_API_KEY", None)
-                self.log_event("Ключ KIE AI сохранён РІ .env." if key else "Ключ KIE AI удалён из .env.")
+                self.log_event("Ключ KIE AI сохранён в .env." if key else "Ключ KIE AI удалён из .env.")
                 messagebox.showinfo("KIE AI", "Ключ сохранён. Он будет применён при следующей генерации.", parent=win)
                 win.destroy()
             except Exception as exc:
@@ -1353,7 +1353,7 @@ class ThreadsApp:
 
     def copy_comment(self):
         if not self.selected_comment:
-            messagebox.showinfo("Нет ответа", "Сначала запусти сканирование Рё дождись ответа.")
+            messagebox.showinfo("Нет ответа", "Сначала запусти сканирование и дождись ответа.")
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(self.selected_comment)
@@ -1363,7 +1363,7 @@ class ThreadsApp:
         if self.selected_url:
             webbrowser.open(self.selected_url)
         else:
-            messagebox.showinfo("Нет ссылки", "РЈ этой публикации не удалось определить ссылку.")
+            messagebox.showinfo("Нет ссылки", "У этой публикации не удалось определить ссылку.")
 
     def prepare_reply(self):
         """Открывает публикацию и вставляет выбранный ответ в поле ответа Threads."""
@@ -1421,7 +1421,7 @@ class ThreadsApp:
                     except Exception:
                         raise RuntimeError(
                             "Поле ответа не найдено. Проверь, что публикация "
-                            "открылась Рё Threads загрузился."
+                            "открылась и Threads загрузился."
                         )
 
                     if await field.count() != 1:
