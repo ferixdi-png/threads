@@ -34,9 +34,12 @@ if (!process.env.DATABASE_URL || !JWT_SECRET || !KIE_API_KEY || !TELEGRAM_BOT_TO
 
 app.use(helmet());
 app.use((req, res, next) => {
-  const isTelegramAuthFrame =
+  // The Telegram widget callback runs on our own login page, so its
+  // fetch is same-origin (PUBLIC_API_URL), not oauth.telegram.org.
+  const isTelegramAuthCallback =
     req.path === "/api/telegram/auth" &&
-    req.headers.origin === "https://oauth.telegram.org";
+    (req.headers.origin === PUBLIC_API_URL ||
+      req.headers.origin === "https://oauth.telegram.org");
 
   cors({
     origin: (origin, callback) => {
@@ -45,7 +48,7 @@ app.use((req, res, next) => {
         origin.startsWith("chrome-extension://") ||
         origin === "https://www.threads.com" ||
         origin === "https://threads.com" ||
-        isTelegramAuthFrame
+        isTelegramAuthCallback
       ) return callback(null, true);
       return callback(new Error("Origin not allowed"));
     }
