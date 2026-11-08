@@ -291,6 +291,73 @@ const BASE_INSTRUCTIONS = `Ты — внимательный и харизмат
 Если публикация не подходит для содержательного ответа, верни category="skip" и пустой comment.
 Верни только JSON: {"category":"expert|humor|advice|skip","comment":"..."}.`;
 
+app.post("/api/seo-expand", auth, async (req, res) => {
+  const seed = String(req.body?.seed || "").trim().slice(0, 1500);
+  if (!seed) return res.status(400).json({ error: "Введите исходные SEO-слова" });
+
+  try {
+    const response = await fetch(KIE_URL, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + KIE_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        stream: false,
+        reasoning: { effort: "none" },
+        instructions: [
+          "Ты — специалист по семантическому поиску и расширению ключевых слов для поиска релевантных публикаций в Threads.",
+          "По исходным словам пользователя предложи дополнительные русские и английские синонимы, словоформы, устойчивые выражения и близкие формулировки, которые реально встречаются в пользовательских публикациях.",
+          "Не повторяй исходные слова. Не добавляй слишком общие слова, случайные темы, названия брендов, хэштеги, имена пользователей и рекламные фразы.",
+          "Сохраняй узкую тематическую релевантность. Лучше 15 точных вариантов, чем 80 широких и случайных.",
+          "Верни только валидный JSON-объект формата {\"words\":[\"слово 1\",\"слово 2\"]}. Максимум 50 элементов. Без Markdown и пояснений."
+        ].join("\n"),
+        input: "Исходные SEO-слова:\n" + seed
+      }),
+      signal: AbortSignal.timeout(60000)
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) {
+      const message = data?.error?.message || data?.msg || "KIE AI не смог расширить SEO-список";
+      return res.status(502).json({ error: message });
+    }
+
+    let raw = (data.output || [])
+      .flatMap(item => item.type === "message"
+        ? (item.content || []).filter(part => part.type === "output_text").map(part => part.text || "")
+        : [])
+      .join("")
+      .trim()
+      .replace(/^\`\`\`(?:json)?\s*/i, "")
+      .replace(/\s*\`\`\`$/, "");
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      const first = raw.indexOf("{");
+      const last = raw.lastIndexOf("}");
+      if (first < 0 || last <= first) throw new Error("AI вернул список в неверном формате");
+      parsed = JSON.parse(raw.slice(first, last + 1));
+    }
+
+    const words = [...new Set((Array.isArray(parsed.words) ? parsed.words : [])
+      .map(value => String(value || "").replace(/\s+/g, " ").trim())
+      .filter(value => value.length >= 2 && value.length <= 80)
+      .filter(value => !/https?:|www\.|@|#/.test(value))
+      .map(value => value.toLocaleLowerCase("ru-RU")))]
+      .slice(0, 50);
+
+    if (!words.length) return res.status(502).json({ error: "AI не предложил подходящих дополнительных слов. Попробуйте уточнить тему." });
+    return res.json({ words });
+  } catch (error) {
+    console.error("SEO expansion error", error);
+    return res.status(502).json({ error: error.message || "Не удалось расширить SEO-список" });
+  }
+});
+
 app.post("/api/generate", auth, async (req, res) => {
   const postText = String(req.body?.postText || "").trim().slice(0, 5000);
   const customPrompt = String(req.body?.customPrompt || "").trim().slice(0, 8000);
