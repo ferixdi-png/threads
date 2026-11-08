@@ -141,8 +141,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
         throw new Error("Откройте Threads в активной вкладке браузера.");
       }
-      await chrome.storage.local.set({ automationRunning: true, automationState: "running" });
+      await chrome.storage.local.set({
+        automationRunning: true,
+        automationState: "running",
+        pendingReloadTabId: tab.id
+      });
       await scheduleAutomation();
+      await chrome.tabs.reload(tab.id);
       return { success: true, state: "running" };
     }
 
