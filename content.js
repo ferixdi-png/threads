@@ -95,9 +95,31 @@
     const stopWords = normalizeList(settings.stopWords);
     const seoWords = normalizeList(settings.seoWords);
 
-    const cards = [...document.querySelectorAll(
-      '[data-pressable-container="true"]'
-    )].slice(0, 120);
+    // После обновления страницы Threads восстанавливает ленту асинхронно.
+    // Не считаем пустой DOM готовой лентой: ждём появления карточек до 30 секунд.
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    let cards = [];
+    for (let attempt = 0; attempt < 60; attempt++) {
+      cards = [...document.querySelectorAll('[data-pressable-container="true"]')];
+      if (cards.length) break;
+      if (attempt === 0 || (attempt + 1) % 10 === 0) {
+        automationLog("Ожидаем загрузку ленты Threads: " + (attempt + 1) + "/60");
+      }
+      await wait(500);
+    }
+    if (!cards.length) {
+      const bodyText = String(document.body?.innerText || "").replace(/\\s+/g, " ").trim();
+      const diagnostic = {
+        readyState: document.readyState,
+        url: location.href,
+        title: document.title,
+        bodyPreview: bodyText.slice(0, 220),
+        feedContainers: document.querySelectorAll('main,[role="main"],[role="feed"]').length
+      };
+      throw new Error("После обновления Threads лента не появилась за 30 секунд. " + JSON.stringify(diagnostic));
+    }
+    cards = cards.slice(0, 120);
+    automationLog("Лента Threads загружена: карточек в DOM " + cards.length);
 
     const results = [];
     const seen = new Set();
