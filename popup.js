@@ -100,9 +100,12 @@ scanButton.addEventListener("click", async () => {
           if (!result?.success) throw new Error(result?.error || "Не удалось создать комментарий");
           if (result.category === "skip" || !result.comment) {
             output.textContent = "Эту публикацию AI рекомендует пропустить.";
+            output.hidden = false;
             return;
           }
           output.textContent = result.comment;
+          output.hidden = false;
+          actions.replaceChildren();
           const copy = document.createElement("button");
           copy.className = "secondary";
           copy.textContent = "КОПИРОВАТЬ";
@@ -113,6 +116,7 @@ scanButton.addEventListener("click", async () => {
           actions.append(copy);
         } catch (error) {
           output.textContent = error.message;
+          output.hidden = false;
         } finally {
           generate.disabled = false;
           generate.textContent = "СГЕНЕРИРОВАТЬ КОММЕНТАРИЙ";
@@ -124,10 +128,6 @@ scanButton.addEventListener("click", async () => {
       output.hidden = true;
       const actions = document.createElement("div");
       actions.className = "actions";
-      output.addEventListener("DOMSubtreeModified", () => {
-        output.hidden = !output.textContent;
-      });
-
       card.append(author, text, link, generate, output, actions);
       results.append(card);
     }
