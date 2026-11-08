@@ -290,17 +290,52 @@
 
     // Если редактор ещё не открыт, открываем ответ именно из целевой карточки.
     if (inlineCandidates.length === 0) {
-      const replyActions = [...existingCard.querySelectorAll('button, [role="button"]')].filter(button => {
+      const replyActions = [...existingCard.querySelectorAll(
+        'button, [role="button"], [tabindex="0"], [data-testid]'
+      )].filter(element => {
+        const style = getComputedStyle(element);
+        if (style.visibility === "hidden" || style.display === "none" ||
+            element.getClientRects().length === 0) return false;
+
+        const svgLabels = [...element.querySelectorAll("svg")].flatMap(svg => [
+          svg.getAttribute("aria-label"),
+          svg.getAttribute("title"),
+          svg.querySelector("title")?.textContent
+        ]).filter(Boolean);
+
         const label = [
-          button.getAttribute("aria-label"),
-          button.getAttribute("title"),
-          button.innerText
+          element.getAttribute("aria-label"),
+          element.getAttribute("title"),
+          element.getAttribute("data-testid"),
+          element.innerText,
+          ...svgLabels
         ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-        return /^(reply|ответить|ответ)$/i.test(label);
+
+        return /reply|ответ/i.test(label) &&
+          !/repost|репост|перевод|translate/i.test(label);
+      }).filter(element => {
+        // Не выбираем вложенный элемент, если его родитель уже является
+        // таким же найденным действием ответа.
+        return !replyActions.some(other => other !== element && other.contains(element));
       });
 
       if (replyActions.length !== 1) {
-        throw new Error("Не удалось однозначно найти кнопку ответа у выбранной публикации. Отправка отменена.");
+        const diagnostics = [...existingCard.querySelectorAll(
+          'button, [role="button"], [tabindex="0"], [data-testid]'
+        )].filter(element => element.getClientRects().length > 0).map(element => ({
+          role: element.getAttribute("role"),
+          aria: element.getAttribute("aria-label"),
+          title: element.getAttribute("title"),
+          testid: element.getAttribute("data-testid"),
+          text: (element.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80),
+          svg: [...element.querySelectorAll("svg")].map(svg =>
+            svg.getAttribute("aria-label") || svg.getAttribute("title") ||
+            svg.querySelector("title")?.textContent || ""
+          ).filter(Boolean).join(",")
+        }));
+        automationLog("Кнопка ответа не определена однозначно. Найдено кандидатов: " +
+          replyActions.length + ". Элементы карточки: " + JSON.stringify(diagnostics).slice(0, 3500), "error");
+        throw new Error("Не удалось однозначно найти кнопку ответа у выбранной публикации. Диагностика элементов записана в журнал.");
       }
 
       replyActions[0].click();
