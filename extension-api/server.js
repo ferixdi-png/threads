@@ -173,6 +173,7 @@ app.get("/telegram/login", async (req, res) => {
   if (!session.rowCount) return res.status(410).send("Ссылка авторизации истекла. Вернитесь в расширение и начните заново.");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
   res.type("html").send(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FERIXDI Threads — Telegram</title>
