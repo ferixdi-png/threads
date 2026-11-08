@@ -106,7 +106,7 @@ document.getElementById("expandSeo").addEventListener("click", async event => {
   try {
     const result = await chrome.runtime.sendMessage({ type: "FERIXDI_EXPAND_SEO", seed });
     if (!result?.success) throw new Error(result?.error || "Не удалось расширить список");
-    const existing = field.value.split(/[\\n,;]+/).map(x => x.trim()).filter(Boolean);
+    const existing = field.value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
     const seen = new Set(existing.map(x => x.toLocaleLowerCase("ru-RU")));
     const additions = (result.words || []).filter(word => {
       const key = String(word).trim().toLocaleLowerCase("ru-RU");
@@ -114,7 +114,7 @@ document.getElementById("expandSeo").addEventListener("click", async event => {
       seen.add(key);
       return true;
     });
-    if (additions.length) field.value = [...existing, ...additions].join("\\n");
+    if (additions.length) field.value = [...existing, ...additions].join("\n");
     status.textContent = additions.length
       ? "Подобрано новых вариантов: " + additions.length + ". Проверьте список и сохраните настройки."
       : "Новых вариантов не найдено. Попробуйте уточнить исходные слова.";
