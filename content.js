@@ -298,7 +298,7 @@
       if (!pageText.includes(normalize(snippet))) {
         throw new Error("Текст открытой публикации не совпадает с выбранной. Отправка отменена.");
       }
-      if (author && !pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
+      if (author && author !== "Автор не определён" && !pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
         throw new Error("Автор открытой публикации не совпадает с выбранным. Отправка отменена.");
       }
       if (pageText.includes(normalize(replyText))) {
