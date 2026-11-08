@@ -25,6 +25,9 @@ button:disabled{opacity:.5;cursor:wait}
 .actions{display:flex;gap:7px;margin-top:8px}
 .actions button{font-size:11px;padding:8px}
 .top-actions{display:flex;gap:8px}
+.automation-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:9px}
+.automation-actions button{font-size:10px;padding:10px 5px}
+#automationState{margin:9px 0;color:#aaa;font-size:12px}
 .top-actions button{flex:1}
 </style>
 </head>
@@ -42,6 +45,12 @@ button:disabled{opacity:.5;cursor:wait}
   <button id="scan">СКАНИРОВАТЬ ЛЕНТУ</button>
   <button id="settings" class="secondary">НАСТРОЙКИ</button>
 </div>
+<div class="automation-actions">
+  <button id="startAutomation">ЗАПУСТИТЬ</button>
+  <button id="pauseAutomation" class="secondary">ПАУЗА</button>
+  <button id="stopAutomation" class="secondary">СТОП</button>
+</div>
+<div id="automationState">Автоматизация остановлена</div>
 <div id="state">Откройте Threads в активной вкладке</div>
 <div id="results"></div>
 <script src="popup.js"></script>
