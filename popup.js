@@ -1,6 +1,53 @@
-﻿const state = document.getElementById("state");
+const state = document.getElementById("state");
 const results = document.getElementById("results");
 const scanButton = document.getElementById("scan");
+const licenseStatus = document.getElementById("licenseStatus");
+const licenseForm = document.getElementById("licenseForm");
+const activateButton = document.getElementById("activate");
+
+function send(message) {
+  return chrome.runtime.sendMessage(message);
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ru-RU");
+}
+
+async function refreshLicense() {
+  try {
+    const result = await send({ type: "FERIXDI_GET_LICENSE" });
+    if (result?.active) {
+      licenseStatus.textContent = `Доступ активен до: ${formatDate(result.expiresAt)}`;
+      licenseForm.hidden = true;
+    } else {
+      licenseStatus.textContent = "Для генерации комментариев активируйте доступ";
+      licenseForm.hidden = false;
+    }
+  } catch {
+    licenseStatus.textContent = "Не удалось проверить лицензию";
+  }
+}
+
+licenseForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  activateButton.disabled = true;
+  activateButton.textContent = "ПРОВЕРКА...";
+  try {
+    const code = document.getElementById("licenseCode").value.trim();
+    const result = await send({ type: "FERIXDI_ACTIVATE", code });
+    if (!result?.success) throw new Error(result?.error || "Активация не удалась");
+    state.textContent = "Доступ успешно активирован";
+    document.getElementById("licenseCode").value = "";
+    await refreshLicense();
+  } catch (error) {
+    state.textContent = error.message;
+  } finally {
+    activateButton.disabled = false;
+    activateButton.textContent = "АКТИВИРОВАТЬ";
+  }
+});
 
 document.getElementById("settings").addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
@@ -12,33 +59,18 @@ scanButton.addEventListener("click", async () => {
   results.replaceChildren();
 
   try {
-    const [tab] = await chrome.tabs.query({
-      active: true,
-      currentWindow: true
-    });
-
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
       throw new Error("Откройте Threads в активной вкладке");
     }
 
-    await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ["content.js"]
-    });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    const response = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_SCAN_FEED" });
+    if (!response?.success) throw new Error(response?.error || "Не удалось прочитать ленту");
 
-    const response = await chrome.tabs.sendMessage(
-      tab.id,
-      { type: "FERIXDI_SCAN_FEED" }
-    );
+    state.textContent = `Карточек: ${response.totalCards} · Найдено: ${response.found} · Пропущено: ${response.skipped}`;
 
-    if (!response?.success) {
-      throw new Error(response?.error || "Не удалось прочитать ленту");
-    }
-
-    state.textContent =
-      `Карточек: ${response.totalCards} · Найдено: ${response.found} · Пропущено: ${response.skipped}`;
-
-    for (const post of response.posts.slice(0, 15)) {
+    for (const post of response.posts.slice(0, 20)) {
       const card = document.createElement("div");
       card.className = "post";
 
@@ -56,13 +88,51 @@ scanButton.addEventListener("click", async () => {
       link.rel = "noopener noreferrer";
       link.textContent = "Открыть публикацию";
 
-      card.append(author, text, link);
+      const generate = document.createElement("button");
+      generate.textContent = "СГЕНЕРИРОВАТЬ КОММЕНТАРИЙ";
+      generate.style.marginTop = "9px";
+      generate.addEventListener("click", async () => {
+        generate.disabled = true;
+        generate.textContent = "ГЕНЕРАЦИЯ...";
+        output.textContent = "";
+        try {
+          const result = await send({ type: "FERIXDI_GENERATE", postText: post.text });
+          if (!result?.success) throw new Error(result?.error || "Не удалось создать комментарий");
+          if (result.category === "skip" || !result.comment) {
+            output.textContent = "Эту публикацию AI рекомендует пропустить.";
+            return;
+          }
+          output.textContent = result.comment;
+          const copy = document.createElement("button");
+          copy.className = "secondary";
+          copy.textContent = "КОПИРОВАТЬ";
+          copy.addEventListener("click", async () => {
+            await navigator.clipboard.writeText(result.comment);
+            copy.textContent = "СКОПИРОВАНО";
+          });
+          actions.append(copy);
+        } catch (error) {
+          output.textContent = error.message;
+        } finally {
+          generate.disabled = false;
+          generate.textContent = "СГЕНЕРИРОВАТЬ КОММЕНТАРИЙ";
+        }
+      });
+
+      const output = document.createElement("div");
+      output.className = "generated";
+      output.hidden = true;
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      output.addEventListener("DOMSubtreeModified", () => {
+        output.hidden = !output.textContent;
+      });
+
+      card.append(author, text, link, generate, output, actions);
       results.append(card);
     }
 
-    if (!response.found) {
-      state.textContent += ". Подходящие публикации не найдены.";
-    }
+    if (!response.found) state.textContent += ". Подходящие публикации не найдены.";
   } catch (error) {
     state.textContent = error.message;
     console.error("FERIXDI:", error);
@@ -70,3 +140,5 @@ scanButton.addEventListener("click", async () => {
     scanButton.disabled = false;
   }
 });
+
+refreshLicense();
