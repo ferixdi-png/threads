@@ -3,7 +3,7 @@
   "name": "FERIXDI Threads",
   "version": "1.1.0",
   "description": "Поиск подходящих публикаций и AI-комментарии в Threads",
-  "permissions": ["storage", "tabs", "alarms", "activeTab", "scripting"],
+  "permissions": ["storage", "tabs", "alarms", "activeTab", "scripting", "clipboardWrite"],
   "host_permissions": [
     "https://www.threads.com/*",
     "https://threads.com/*",
