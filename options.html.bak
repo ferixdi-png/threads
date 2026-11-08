@@ -1,0 +1,83 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FERIXDI Threads — Настройки</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080A0B;color:#fff;font:14px Arial,sans-serif}
+main{max-width:720px;margin:35px auto;padding:25px}
+h1{font-size:25px;margin:0 0 8px}
+.sub{color:#999;margin-bottom:28px}
+section{background:#111416;border:1px solid #292d30;border-radius:12px;padding:20px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 18px}
+label{display:block;color:#ccc;margin:14px 0 7px}
+input,textarea{width:100%;background:#080A0B;color:#fff;border:1px solid #343a3e;border-radius:7px;padding:11px;font:14px Arial}
+textarea{min-height:90px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{background:#C41F48;color:#fff;border:0;border-radius:8px;padding:13px 22px;font-weight:bold;cursor:pointer}
+button:hover{background:#a8193c}
+.switch{display:flex;align-items:center;gap:10px}
+.switch input{width:auto}
+#status{display:block;margin-top:14px;color:#6CA9D4}
+small{color:#888}
+@media(max-width:550px){.grid{grid-template-columns:1fr}main{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+<h1>FERIXDI THREADS</h1>
+<div class="sub">Настройки автоматизации</div>
+
+<section>
+<h2>Основные настройки</h2>
+<label class="switch"><input id="enabled" type="checkbox"> Включить автоматизацию</label><small>Разрешает работу автоматических действий. Пока исполнитель действий не подключён.</small>
+<div class="grid">
+<div><label for="maxActions">Общий лимит действий за цикл</label><input id="maxActions" type="number" min="1" max="100"><small>Максимальное количество лайков и комментариев вместе за один цикл.</small></div>
+<div><label for="intervalMin">Интервал между циклами (сек.)</label><input id="intervalMin" type="number" min="5" max="86400"><small>Пауза между запусками автоматизации.</small></div>
+<div><label for="likesPerCycle">Лайки за цикл</label><input id="likesPerCycle" type="number" min="0" max="100"><small>Сколько публикаций можно лайкнуть за один цикл.</small></div>
+<div><label for="commentsPerCycle">Комментарии за цикл</label><input id="commentsPerCycle" type="number" min="0" max="100"><small>Сколько комментариев можно оставить за один цикл.</small></div>
+</div>
+<small>Сумма лайков и комментариев не должна превышать общий лимит.</small>
+</section>
+
+<section>
+<h2>Фильтры публикаций</h2>
+<div class="grid">
+<div>
+<label for="minimumLikes">Минимум лайков</label>
+<input id="minimumLikes" type="number" min="0" max="100000000">
+<small>Пропускать публикации с меньшим количеством лайков. 0 — фильтр отключён.</small>
+</div>
+<div>
+<label for="minimumComments">Минимум комментариев</label>
+<input id="minimumComments" type="number" min="0" max="100000000">
+<small>Пропускать публикации с меньшим количеством комментариев. 0 — фильтр отключён.</small>
+</div>
+</div>
+<label for="minimumTextLength">Минимальная длина публикации (символов)</label><small>Не учитывать слишком короткие публикации. Например, значение 35 пропускает тексты короче 35 символов.</small>
+<input id="minimumTextLength" type="number" min="0" max="10000">
+<label class="switch"><input id="skipRepliesInsideThreads" type="checkbox"> Пропускать ответы внутри веток</label><small>Не сканировать ответы других пользователей под основной публикацией.</small>
+<label class="switch"><input id="skipPostsWithMedia" type="checkbox"> Пропускать публикации с фото и видео</label><small>Оставлять в результатах только публикации без изображений и видео.</small>
+<label for="stopWords">Стоп-слова (каждое с новой строки)</label><small>Если в публикации встречается хотя бы одно из этих слов, она будет пропущена.</small>
+<textarea id="stopWords" placeholder="пример&#10;нежелательная тема"></textarea>
+<label for="seoWords">SEO-слова и ключевые темы</label><small>В результат попадут только публикации, содержащие хотя бы одно указанное слово. Если поле пустое — фильтр отключён.</small>
+<textarea id="seoWords" placeholder="маркетинг&#10;бизнес&#10;нейросети"></textarea>
+</section>
+
+<section>
+<h2>Промпт генерации комментариев</h2>
+<label for="prompt">Инструкция для AI</label><small>Опиши, как AI должен писать комментарии: стиль, тон, длину, правила и ограничения.</small>
+<textarea id="prompt" style="min-height:220px" placeholder="Опишите стиль и правила генерации комментариев"></textarea>
+<small>Инструкция сохраняется в настройках. Генерация комментариев будет подключена через сервер KIE AI.</small>
+</section>
+
+<button id="save">СОХРАНИТЬ НАСТРОЙКИ</button>
+<span id="status"></span>
+</main>
+<script src="options.js"></script>
+</body>
+</html>
+
+
