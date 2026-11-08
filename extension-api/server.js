@@ -250,17 +250,27 @@ app.post("/api/activate", async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
     }
+    const promo = await client.query("SELECT duration_hours FROM promo_codes WHERE code_hash=$1 AND enabled=TRUE FOR SHARE", [sha(code)]);
+    if (!promo.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Промокод не найден или отключён" });
+    }
+    if (Number(promo.rows[0].duration_hours) <= 24) {
+      const priorRedemption = await client.query(
+        "SELECT 1 FROM promo_redemptions WHERE promo_code_hash=$1 AND telegram_user_hash=$2",
+        [sha(code), telegramUserHash]
+      );
+      if (priorRedemption.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Этот суточный промокод уже использован вашим Telegram-аккаунтом." });
+      }
+    }
     if (existing.rowCount && new Date(existing.rows[0].expires_at) > new Date()) {
       const row = existing.rows[0];
       await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
       await client.query("COMMIT");
       const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
       return res.json({ token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }), expiresAt: row.expires_at });
-    }
-    const promo = await client.query("SELECT duration_hours FROM promo_codes WHERE code_hash=$1 AND enabled=TRUE FOR SHARE", [sha(code)]);
-    if (!promo.rowCount) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ error: "Промокод не найден или отключён" });
     }
     if (Number(promo.rows[0].duration_hours) <= 24) {
       const redeemed = await client.query("INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING promo_code_hash", [sha(code), telegramUserHash]);
