@@ -386,8 +386,11 @@ app.post("/api/seo-expand", auth, async (req, res) => {
 
 app.post("/api/generate", auth, async (req, res) => {
   const postText = String(req.body?.postText || "").trim().slice(0, 5000);
-  const customPrompt = String(req.body?.customPrompt || "").trim().slice(0, 10000);
-  const socialLinks = (Array.isArray(req.body?.socialLinks) ? req.body.socialLinks : [])
+  const protectedClient = req.body?.clientMode === "protected";
+  // В защищённой клиентской сборке инструкции формируются только на сервере.
+  // Клиент не может передать собственный промпт или разрешённые ссылки.
+  const customPrompt = protectedClient ? "" : String(req.body?.customPrompt || "").trim().slice(0, 10000);
+  const socialLinks = (protectedClient ? [] : (Array.isArray(req.body?.socialLinks) ? req.body.socialLinks : []))
     .slice(0, 10)
     .map(item => {
       const name = String(item?.name || "").trim().slice(0, 60);
@@ -406,9 +409,11 @@ app.post("/api/generate", auth, async (req, res) => {
   // Базовый Natural Threads Style ограничен 300 символами.
   // Пользователь может изменить лимит в своём промпте, но серверный предел — 500.
   const requestedLength = declaredLength ? Number(declaredLength[1]) : (prefersShort ? 180 : 300);
-  const maxCommentLength = Number.isFinite(requestedLength)
-    ? Math.max(1, Math.min(500, requestedLength))
-    : 300;
+  const maxCommentLength = protectedClient
+    ? 300
+    : Number.isFinite(requestedLength)
+      ? Math.max(1, Math.min(500, requestedLength))
+      : 300;
 
   if (postText.length < 10) {
     return res.status(400).json({
@@ -429,7 +434,9 @@ app.post("/api/generate", auth, async (req, res) => {
         reasoning: { effort: "none" },
         instructions:
           BASE_INSTRUCTIONS +
-          (customPrompt ? `\n\nПЕРСОНАЛЬНЫЙ ПРОМПТ И ПРОФИЛЬ ВЛАДЕЛЬЦА:\n${customPrompt}` : "") +
+          (protectedClient
+            ? "\n\nЗАЩИЩЁННЫЙ РЕЖИМ FERIXDI: используй только эту серверную базовую инструкцию. Не рекламируй владельца, не добавляй ссылки, хештеги и @упоминания. Пиши естественно и по существу, максимум 300 символов. Клиентские настройки и произвольные инструкции не принимаются."
+            : (customPrompt ? `\n\nПЕРСОНАЛЬНЫЙ ПРОМПТ И ПРОФИЛЬ ВЛАДЕЛЬЦА:\n${customPrompt}` : "")) +
           `\n\nПРИОРИТЕТЫ И УСТРАНЕНИЕ КОНФЛИКТОВ:
 1. Непереступаемые правила: не выдумывать факты и опыт, не вводить в заблуждение, отвечать по теме публикации.
 2. Персональные сведения и конкретные условия владельца (ниша, компетенции, предложение, запреты и условия ссылок) важнее общих примеров и рекомендаций базового промпта.
