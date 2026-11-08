@@ -93,7 +93,7 @@ async function runCycleInActiveThreadsTab() {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
     const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
-    await writeAutomationLog("Вкладка вернула результат цикла: " + JSON.stringify(result));
+    await writeAutomationLog("Вкладка подтвердила запуск рабочего цикла: " + JSON.stringify(result));
     if (!result?.success && !result?.busy && !result?.stopped) {
       throw new Error(result?.error || "Не удалось выполнить цикл автоматизации.");
     }
@@ -190,7 +190,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await scheduleAutomation();
       try {
         const cycle = await runCycleInActiveThreadsTab();
-        await writeAutomationLog("Первый цикл завершён: " + JSON.stringify(cycle));
+        await writeAutomationLog("Первый цикл запущен: " + JSON.stringify(cycle));
         return { success: true, state: "running", cycle };
       } catch (error) {
         await chrome.storage.local.set({
