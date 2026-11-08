@@ -91,6 +91,43 @@ async function saveSettings() {
   showStatus("Настройки сохранены");
 }
 
+document.getElementById("expandSeo").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const field = document.getElementById("seoWords");
+  const status = document.getElementById("seoExpandStatus");
+  const seed = field.value.trim();
+  if (!seed) {
+    showStatus("Сначала введите основные SEO-слова, например: нейросети, генерация, AI", true);
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "ПОДБИРАЕМ СЛОВА...";
+  status.textContent = "AI анализирует тему и подбирает синонимы, словоформы и смежные запросы";
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "FERIXDI_EXPAND_SEO", seed });
+    if (!result?.success) throw new Error(result?.error || "Не удалось расширить список");
+    const existing = field.value.split(/[\\n,;]+/).map(x => x.trim()).filter(Boolean);
+    const seen = new Set(existing.map(x => x.toLocaleLowerCase("ru-RU")));
+    const additions = (result.words || []).filter(word => {
+      const key = String(word).trim().toLocaleLowerCase("ru-RU");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (additions.length) field.value = [...existing, ...additions].join("\\n");
+    status.textContent = additions.length
+      ? "Подобрано новых вариантов: " + additions.length + ". Проверьте список и сохраните настройки."
+      : "Новых вариантов не найдено. Попробуйте уточнить исходные слова.";
+    showStatus(additions.length ? "SEO-список расширен, проверьте новые слова перед сохранением" : "Новых SEO-слов не найдено");
+  } catch (error) {
+    status.textContent = error.message;
+    showStatus("Не удалось подобрать SEO-слова: " + error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "РАСШИРИТЬ СПИСОК SEO-СЛОВ";
+  }
+});
+
 document.getElementById("save").addEventListener("click", saveSettings);
 loadSettings().catch(error => showStatus("Ошибка загрузки: " + error.message, true));
 
