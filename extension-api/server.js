@@ -8,6 +8,9 @@ import crypto from "node:crypto";
 
 const { Pool } = pg;
 const app = express();
+
+// Render работает за reverse proxy; доверяем одному прокси перед rate limiter.
+app.set("trust proxy", 1);
 const port = Number(process.env.PORT || 3000);
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
