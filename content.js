@@ -240,203 +240,154 @@
       throw new Error("Не удалось однозначно определить исходную публикацию. Отправка отменена.");
     }
 
-    const editorSelector = '[contenteditable="true"][role="textbox"]';
-    const publishLabel = "Опубликовать";
-    const expandLabel = "Развернуть конструктор";
+    const originalUrl = location.href;
+    const alreadyOnTarget = location.href.includes("/post/" + postId);
+    let navigatedToPost = false;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const isVisible = element => {
+      if (!element) return false;
+      const style = getComputedStyle(element);
+      return style.visibility !== "hidden" && style.display !== "none" &&
+        element.getClientRects().length > 0;
+    };
+    const normalize = value => String(value || "")
+      .replace(/[\u00a0\u200b-\u200d\ufeff]/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
-    async function inspectEditors() {
-      const editors = [...document.querySelectorAll(editorSelector)];
-      return editors.filter(el => {
-        const style = getComputedStyle(el);
-        return style.visibility !== "hidden" && style.display !== "none" &&
-          el.getClientRects().length > 0;
-      }).map((el, index) => {
-        let node = el.parentElement, depth = 1, postLinkDepth = -1, publishDepth = -1, postMatch = false;
-        while (node && depth <= 12) {
-          const text = (node.innerText || "").replace(/\s+/g, " ").trim();
-          if (snippet && text.includes(snippet)) postMatch = true;
-          if (postLinkDepth < 0) {
-            const links = [...node.querySelectorAll('a[href*="/post/"]')];
-            if (links.some(a => (a.getAttribute("href") || "").includes(postId))) {
-              postLinkDepth = depth;
-              postMatch = true;
-            }
-          }
-          if (publishDepth < 0) {
-            const buttons = [...node.querySelectorAll('[role="button"]')];
-            if (buttons.some(b => (b.innerText || "").replace(/\s+/g, " ").trim() === publishLabel)) {
-              publishDepth = depth;
-            }
-          }
-          node = node.parentElement;
-          depth++;
-        }
-        return { el, index, text: (el.innerText || "").trim(), postMatch, postLinkDepth, publishDepth };
-      });
-    }
-
-    const existingCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
-      .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
-        .some(a => (a.getAttribute("href") || "").includes(postId)));
-    if (!existingCard) throw new Error("Целевая публикация не найдена на открытой странице.");
-
-    const cardText = existingCard.innerText || "";
-    if (cardText.includes(replyText)) {
-      throw new Error("Такой ответ уже виден в публикации. Повторная отправка отменена.");
-    }
-
-    let editorInfo = await inspectEditors();
-    let inlineCandidates = editorInfo.filter(x => x.postMatch && x.postLinkDepth > 0);
-
-    // Если редактор ещё не открыт, открываем ответ именно из целевой карточки.
-    if (inlineCandidates.length === 0) {
-      const replyCandidates = [...existingCard.querySelectorAll(
-        'button, [role="button"], [tabindex="0"], [data-testid]'
-      )].filter(element => {
-        const style = getComputedStyle(element);
-        if (style.visibility === "hidden" || style.display === "none" ||
-            element.getClientRects().length === 0) return false;
-
-        const svgLabels = [...element.querySelectorAll("svg")].flatMap(svg => [
-          svg.getAttribute("aria-label"),
-          svg.getAttribute("title"),
-          svg.querySelector("title")?.textContent
-        ]).filter(Boolean);
-
-        const label = [
-          element.getAttribute("aria-label"),
-          element.getAttribute("title"),
-          element.getAttribute("data-testid"),
-          element.innerText,
-          ...svgLabels
-        ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-
-        return /reply|ответ/i.test(label) &&
-          !/repost|репост|перевод|translate/i.test(label);
-      });
-      const replyActions = replyCandidates.filter(element => {
-        // Не выбираем вложенный элемент, если его родитель уже является
-        // таким же найденным действием ответа.
-        return !replyCandidates.some(other => other !== element && other.contains(element));
-      });
-
-      if (replyActions.length !== 1) {
-        const diagnostics = [...existingCard.querySelectorAll(
-          'button, [role="button"], [tabindex="0"], [data-testid]'
-        )].filter(element => element.getClientRects().length > 0).map(element => ({
-          tag: element.tagName,
-          role: element.getAttribute("role"),
-          aria: element.getAttribute("aria-label"),
-          title: element.getAttribute("title"),
-          testid: element.getAttribute("data-testid"),
-          text: (element.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80),
-          svg: [...element.querySelectorAll("svg")].map(svg =>
-            svg.getAttribute("aria-label") || svg.getAttribute("title") ||
-            svg.querySelector("title")?.textContent || ""
-          ).filter(Boolean).join(",")
-        }));
-        const svgDiagnostics = [...existingCard.querySelectorAll("svg")].slice(0, 24).map(svg => ({
-          svgLabel: svg.getAttribute("aria-label") || svg.getAttribute("title") ||
-            svg.querySelector("title")?.textContent || "",
-          parentTag: svg.parentElement?.tagName || "",
-          parentRole: svg.parentElement?.getAttribute("role") || "",
-          parentAria: svg.parentElement?.getAttribute("aria-label") || "",
-          parentTestId: svg.parentElement?.getAttribute("data-testid") || "",
-          parentHtml: (svg.parentElement?.outerHTML || "").slice(0, 450)
-        }));
-        automationLog("Кнопка ответа не определена однозначно. Найдено кандидатов: " +
-          replyActions.length + ". Элементы карточки: " + JSON.stringify(diagnostics).slice(0, 2500) + ". SVG-контекст: " + JSON.stringify(svgDiagnostics).slice(0, 4500), "error");
-        throw new Error("Не удалось однозначно найти кнопку ответа у выбранной публикации. Диагностика элементов записана в журнал.");
-      }
-
-      replyActions[0].click();
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      editorInfo = await inspectEditors();
-      inlineCandidates = editorInfo.filter(x => x.postMatch);
-    }
-
-    if (inlineCandidates.length !== 1) {
-      throw new Error("Не удалось однозначно связать поле ответа с выбранной публикацией. Отправка отменена.");
-    }
-
-    let selected = editorInfo.find(x => x.publishDepth > 0 && x.postMatch && x.text === replyText);
-    if (!selected) {
-      let expanded = editorInfo.filter(x => x.publishDepth > 0 && x.postMatch);
-      if (expanded.length === 1) selected = expanded[0];
-      else if (expanded.length > 1) throw new Error("Открыто несколько редакторов ответа. Отправка отменена.");
-    }
-
-    if (!selected) {
-      const inline = inlineCandidates[0];
-      const postCard = inline.el.closest('[data-pressable-container="true"]') || existingCard;
-      const expandButtons = [...postCard.querySelectorAll('[role="button"][aria-label]')]
-        .filter(b => b.getAttribute("aria-label") === expandLabel);
-      if (expandButtons.length !== 1) {
-        throw new Error("Не удалось однозначно найти кнопку раскрытия редактора ответа.");
-      }
-      expandButtons[0].click();
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      editorInfo = await inspectEditors();
-      const expanded = editorInfo.filter(x => x.publishDepth > 0 && x.postMatch);
-      const exact = expanded.filter(x => x.text === replyText);
-      if (exact.length === 1) selected = exact[0];
-      else if (expanded.length === 1) selected = expanded[0];
-      else throw new Error("Раскрытый редактор ответа не удалось определить однозначно.");
-    }
-
-    const field = selected.el;
-    const composer = (() => {
-      let node = field.parentElement, depth = 1;
-      while (node && depth <= selected.publishDepth) { if (depth === selected.publishDepth) return node; node = node.parentElement; depth++; }
-      return null;
-    })();
-    if (!composer) throw new Error("Не найден контейнер редактора ответа.");
-
-    const currentText = (field.innerText || "").trim();
-    if (currentText && currentText !== replyText) {
-      throw new Error("В редакторе уже находится другой текст. Он не был изменён.");
-    }
-    if (!currentText) {
-      field.focus();
-      document.execCommand("insertText", false, replyText);
-      field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: replyText }));
-    }
-    const normalizeEditorText = value =>
-      String(value || "")
-        .replace(/[\u00a0\u200b-\u200d\ufeff]/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-    if (normalizeEditorText(field.innerText) !== normalizeEditorText(replyText)) {
-      throw new Error("Не удалось проверить текст ответа перед отправкой.");
-    }
-
-    const buttons = [...composer.querySelectorAll('[role="button"]')]
-      .filter(b => b.getClientRects().length &&
-        (b.innerText || "").replace(/\s+/g, " ").trim() === publishLabel &&
-        b.getAttribute("aria-disabled") !== "true");
-    if (buttons.length !== 1) {
-      throw new Error("Кнопка публикации не найдена однозначно внутри выбранного редактора.");
-    }
-
-    buttons[0].click();
     try {
+      // Повторяем проверенный локальный сценарий: открываем точную публикацию,
+      // а не пытаемся угадать иконку ответа среди SVG-кнопок ленты.
+      if (!alreadyOnTarget) {
+        const targetCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
+          .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
+            .some(a => (a.getAttribute("href") || "").includes(postId)));
+        if (!targetCard) {
+          throw new Error("Целевая публикация отсутствует в текущей ленте. Отправка отменена.");
+        }
+
+        const targetLinks = [...targetCard.querySelectorAll('a[href*="/post/"]')]
+          .filter(a => (a.getAttribute("href") || "").includes(postId));
+        if (targetLinks.length !== 1) {
+          throw new Error("Ссылка на выбранную публикацию не определена однозначно.");
+        }
+
+        if (normalize(targetCard.innerText).includes(normalize(replyText))) {
+          throw new Error("Такой ответ уже виден в публикации. Повторная отправка отменена.");
+        }
+
+        targetLinks[0].click();
+        for (let i = 0; i < 40; i++) {
+          await wait(250);
+          if (location.href.includes("/post/" + postId)) {
+            navigatedToPost = true;
+            break;
+          }
+        }
+        if (!location.href.includes("/post/" + postId)) {
+          throw new Error("Threads не открыл точную публикацию по выбранной ссылке.");
+        }
+      }
+
+      // Защита от ответа не в ту ветку: проверяем URL и уникальный фрагмент
+      // исходного текста до взаимодействия с редактором.
+      if (!location.href.includes("/post/" + postId)) {
+        throw new Error("Открыта другая публикация. Отправка отменена.");
+      }
+      const pageText = normalize(document.body?.innerText || "");
+      if (!pageText.includes(normalize(snippet))) {
+        throw new Error("Текст открытой публикации не совпадает с выбранной. Отправка отменена.");
+      }
+      if (author && !pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
+        throw new Error("Автор открытой публикации не совпадает с выбранным. Отправка отменена.");
+      }
+      if (pageText.includes(normalize(replyText))) {
+        throw new Error("Такой ответ уже присутствует на странице. Повторная отправка отменена.");
+      }
+
+      // Селектор взят из рабочей локальной программы FERIXDI Threads.
+      const editorSelector = '[contenteditable="true"][aria-placeholder^="Ответьте"]';
+      let editors = [];
+      for (let i = 0; i < 40; i++) {
+        editors = [...document.querySelectorAll(editorSelector)].filter(isVisible);
+        if (editors.length) break;
+        await wait(250);
+      }
+      if (editors.length !== 1) {
+        throw new Error("Поле ответа Threads не найдено однозначно на открытой публикации. Найдено: " + editors.length);
+      }
+
+      const field = editors[0];
+      const existingText = normalize(field.innerText);
+      if (existingText && existingText !== normalize(replyText)) {
+        throw new Error("В поле ответа уже находится другой текст. Он не был изменён.");
+      }
+      if (!existingText) {
+        field.click();
+        field.focus();
+        document.execCommand("insertText", false, replyText);
+        field.dispatchEvent(new InputEvent("input", {
+          bubbles: true,
+          inputType: "insertText",
+          data: replyText
+        }));
+      }
+      if (normalize(field.innerText) !== normalize(replyText)) {
+        throw new Error("Не удалось проверить точный текст ответа перед отправкой.");
+      }
+
+      // Кнопка публикации ищется только внутри контейнера именно этого редактора.
+      let composer = field.parentElement;
+      let publishButtons = [];
+      for (let depth = 0; composer && depth <= 12; depth++, composer = composer.parentElement) {
+        publishButtons = [...composer.querySelectorAll('[role="button"],button')]
+          .filter(button => isVisible(button) &&
+            normalize(button.innerText) === "Опубликовать" &&
+            button.getAttribute("aria-disabled") !== "true" &&
+            !button.disabled);
+        if (publishButtons.length === 1) break;
+        if (publishButtons.length > 1) break;
+      }
+      if (publishButtons.length !== 1) {
+        throw new Error("Кнопка «Опубликовать» не найдена однозначно рядом с полем ответа.");
+      }
+
+      publishButtons[0].click();
+
+      // Успех фиксируется только после исчезновения редактора с нашим текстом
+      // и появления опубликованного текста в DOM страницы.
       let confirmed = false;
       for (let i = 0; i < 30; i++) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const refreshedCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
-          .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
-            .some(a => (a.getAttribute("href") || "").includes(postId))) || existingCard;
-        const visible = (refreshedCard.innerText || "").includes(replyText);
-        const stillOpen = (await inspectEditors()).some(x =>
-          x.postMatch && x.publishDepth > 0 && x.text === replyText
-        );
-        if (visible && !stillOpen) { confirmed = true; break; }
+        await wait(500);
+        const bodyText = normalize(document.body?.innerText || "");
+        const editorStillHasDraft = [...document.querySelectorAll(editorSelector)]
+          .filter(isVisible)
+          .some(editor => normalize(editor.innerText) === normalize(replyText));
+        if (bodyText.includes(normalize(replyText)) && !editorStillHasDraft) {
+          confirmed = true;
+          break;
+        }
       }
-      if (!confirmed) throw new Error("Подтверждение не появилось за 15 секунд.");
-    } catch (error) {
-      throw new Error("Threads не подтвердил публикацию. Проверь ответ вручную и не запускай повторную отправку. " + String(error?.message || error));
+      if (!confirmed) {
+        throw new Error("Threads не подтвердил публикацию за 15 секунд. Проверь ответ вручную и не запускай повторную отправку.");
+      }
+
+      return { success: true, confirmed: true };
+    } finally {
+      // Возвращаемся к исходной ленте в той же вкладке, чтобы следующий
+      // кандидат обрабатывался в прежнем контексте. Не открываем новые вкладки.
+      if (navigatedToPost && !originalUrl.includes("/post/")) {
+        try {
+          history.back();
+          for (let i = 0; i < 40; i++) {
+            await wait(250);
+            if (location.href === originalUrl || !location.href.includes("/post/")) break;
+          }
+        } catch (error) {
+          automationLog("Не удалось автоматически вернуться к исходной ленте: " + String(error?.message || error), "error");
+        }
+      }
     }
-    return { success: true, confirmed: true };
   }
 
   async function runAutomationCycle() {
