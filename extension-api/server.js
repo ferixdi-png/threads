@@ -525,7 +525,8 @@ app.post("/api/generate", auth, async (req, res) => {
     if (cleanedUrls.some(url => !allowedUrls.has(url))) {
       throw new Error("AI добавил ссылку, которой нет в настройках аккаунта. Ответ отклонён.");
     }
-    if (/@[\w.]+/i.test(comment) || /www\./i.test(comment)) {
+    const textWithoutUrls = comment.replace(/https?:\/\/[^\s<>()]+/gi, "");
+    if (/@[\w.]+/i.test(comment) || /www\./i.test(textWithoutUrls)) {
       throw new Error("AI добавил постороннее упоминание или адрес сайта. Ответ отклонён.");
     }
 
