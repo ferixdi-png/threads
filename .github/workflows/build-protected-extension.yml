@@ -29,10 +29,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp manifest.json popup.html content.js background.js popup.js dist/
+          cp manifest.json popup.html options.html content.js background.js popup.js options.js dist/
           javascript-obfuscator background.js --output dist/background.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
           javascript-obfuscator content.js --output dist/content.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
           javascript-obfuscator popup.js --output dist/popup.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
+          javascript-obfuscator options.js --output dist/options.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
           cat > dist/INSTALL.txt <<'EOF'
           FERIXDI Threads — защищённая клиентская сборка
 
@@ -42,11 +43,11 @@ jobs:
           4. Выберите «Загрузить распакованное расширение» и укажите эту папку.
 
           Для работы требуется действующая лицензия FERIXDI Threads.
-          Пользовательские настройки в этой сборке отключены. Серверные инструкции и генерация выполняются на стороне FERIXDI.
+          Пользовательские настройки сохраняются отдельно в профиле браузера каждого клиента. Серверная логика генерации остаётся на стороне FERIXDI.
           EOF
           test -f dist/manifest.json
-          test ! -f dist/options.html
-          test ! -f dist/options.js
+          test -f dist/options.html
+          test -f dist/options.js
 
       - name: Upload protected package
         uses: actions/upload-artifact@v4
