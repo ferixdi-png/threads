@@ -287,7 +287,7 @@ const BASE_INSTRUCTIONS = `Ты — внимательный и харизмат
 Не рекламируй себя без прямой уместной связи.
 Не выдумывай факты и личный опыт.
 Не добавляй ссылки, @упоминания и призывы подписаться.
-Максимум 500 символов.
+Один комментарий, без повторов. Строго не более 500 символов; перед возвратом проверь длину.
 Если публикация не подходит для содержательного ответа, верни category="skip" и пустой comment.
 Верни только JSON: {"category":"expert|humor|advice|skip","comment":"..."}.`;
 
@@ -368,16 +368,31 @@ app.post("/api/generate", auth, async (req, res) => {
     }
 
     const category = String(parsed.category || "skip").toLowerCase();
-    const comment = String(parsed.comment || "")
+    let comment = String(parsed.comment || "")
       .replace(/\s+/g, " ")
       .trim();
+
+    // Убираем точное дублирование одного и того же комментария целиком.
+    if (comment.length % 2 === 0) {
+      const half = comment.length / 2;
+      if (comment.slice(0, half) === comment.slice(half)) {
+        comment = comment.slice(0, half).trim();
+      }
+    }
+
+    // Жёсткий лимит Threads: не более 500 символов.
+    if (comment.length > 500) {
+      const shortened = comment.slice(0, 500);
+      const lastSpace = shortened.lastIndexOf(" ");
+      comment = shortened.slice(0, lastSpace >= 400 ? lastSpace : 500).trim();
+    }
 
     if (!["expert", "humor", "advice", "skip"].includes(category)) {
       throw new Error("Неизвестная категория ответа");
     }
 
-    if (category !== "skip" && (!comment || comment.length > 500)) {
-      throw new Error("Комментарий пустой или превышает 500 символов");
+    if (category !== "skip" && !comment) {
+      throw new Error("Комментарий пустой");
     }
 
     if (/(https?:\/\/|www\.|@[\w.]+)/i.test(comment)) {
