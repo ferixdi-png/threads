@@ -1,6 +1,12 @@
 ﻿if (!globalThis.__FERIXDI_CONTENT_READY__) {
   globalThis.__FERIXDI_CONTENT_READY__ = true;
 
+  function automationLog(message, level = "info") {
+    try {
+      chrome.runtime.sendMessage({ type: "FERIXDI_AUTOMATION_LOG", message, level });
+    } catch {}
+  }
+
   function normalizeList(value) {
     return String(value || "")
       .split(/[\n,;]+/)
@@ -383,7 +389,8 @@
   }
 
   async function runAutomationCycle() {
-    if (globalThis.__FERIXDI_CYCLE_RUNNING__) return { success: true, busy: true };
+    automationLog("Рабочий цикл запущен");
+    if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Предыдущий цикл ещё выполняется — новый пропущен"); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
     try {
       const settings = await chrome.storage.local.get({
@@ -394,7 +401,9 @@
       });
       if (!settings.automationRunning) return { success: false, stopped: true };
       if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
+      automationLog("Сканируем ленту Threads");
       const scan = await scanThreadsFeed();
+      automationLog("Сканирование завершено: карточек " + scan.totalCards + ", найдено подходящих " + scan.found + ", пропущено " + scan.skipped);
       const saved = await chrome.storage.local.get({ publishedHistory: [], uncertainHistory: [], skippedHistory: [] });
       const published = new Set(saved.publishedHistory || []);
       const uncertain = new Set(saved.uncertainHistory || []);
@@ -402,6 +411,7 @@
       const candidates = scan.posts.filter(post =>
         !published.has(post.key) && !uncertain.has(post.key) && !skippedHistory.has(post.key)
       );
+      automationLog("Новых публикаций для обработки: " + candidates.length);
       let sent = 0, skipped = 0, errors = 0;
       const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
 
@@ -410,22 +420,26 @@
         const state = await chrome.storage.local.get("automationRunning");
         if (!state.automationRunning) break;
         try {
+          automationLog("AI анализирует публикацию: " + (post.author || "автор не определён"));
           const generated = await chrome.runtime.sendMessage({
             type: "FERIXDI_GENERATE",
             postText: post.text
           });
           if (!generated?.success) throw new Error(generated?.error || "Ошибка генерации");
           if (generated.category === "skip" || !generated.comment) {
+            automationLog("AI рекомендует пропустить публикацию: " + post.author);
             skipped++;
             skippedHistory.add(post.key);
             await chrome.storage.local.set({ skippedHistory: [...skippedHistory].slice(-1000) });
             continue;
           }
 
+          automationLog("Комментарий подготовлен. Пытаемся опубликовать ответ автору " + post.author);
           const publishedResult = await publishReply(post, generated.comment);
           if (publishedResult.confirmed) {
             published.add(post.key);
             sent++;
+            automationLog("Публикация подтверждена: " + post.author, "success");
             await chrome.storage.local.set({ publishedHistory: [...published].slice(-1000) });
           }
           if (sent < limit) {
@@ -439,10 +453,13 @@
             await chrome.storage.local.set({ uncertainHistory: [...uncertain].slice(-1000) });
             break;
           }
+          automationLog("Ошибка при обработке " + (post.author || "публикации") + ": " + message, "error");
           console.warn("FERIXDI automation:", message);
         }
       }
-      return { success: true, found: scan.found, sent, skipped, errors };
+      const summary = { success: true, found: scan.found, sent, skipped, errors };
+      automationLog("Итог цикла: найдено " + scan.found + ", опубликовано " + sent + ", пропущено " + skipped + ", ошибок " + errors);
+      return summary;
     } finally {
       globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
     }
