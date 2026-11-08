@@ -32,10 +32,10 @@ small{color:#888}
 
 <section>
 <h2>Основные настройки</h2>
-<label class="switch"><input id="enabled" type="checkbox"> Включить автоматизацию</label><small>Разрешает работу автоматических действий. Пока исполнитель действий не подключён.</small>
+<small>Автоматизация запускается отдельно кнопкой «ЗАПУСТИТЬ» в окне расширения. По умолчанию она остановлена.</small>
 <div class="grid">
 <div><label for="commentsPerCycle">Комментарии за цикл</label><input id="commentsPerCycle" type="number" min="1" max="100"><small>Максимум комментариев за один цикл.</small></div>
-<div><label for="intervalMin">Интервал между циклами (сек.)</label><input id="intervalMin" type="number" min="5" max="86400"><small>Пауза между запусками автоматизации.</small></div>
+<div><label for="intervalMin">Интервал между циклами (сек.)</label><input id="intervalMin" type="number" min="30" max="86400"><small>Минимум 30 секунд. Интервал также выдерживается между публикациями.</small></div>
 </div>
 </section>
 
