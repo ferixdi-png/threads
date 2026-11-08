@@ -340,7 +340,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_GENERATE") {
-      const saved = await chrome.storage.local.get(["licenseToken"]);
+      const saved = await chrome.storage.local.get(["licenseToken", ...Object.keys(DEFAULTS)]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
       const data = await postJson("/api/generate", {
         postText: String(message.postText || ""),
