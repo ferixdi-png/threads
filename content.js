@@ -318,22 +318,42 @@
       }
 
       const field = editors[0];
-      const existingText = normalize(field.innerText);
-      if (existingText && existingText !== normalize(replyText)) {
+      const readEditorText = () => normalize(
+        field.innerText || field.textContent || field.getAttribute("data-lexical-editor") || ""
+      );
+      const expectedReply = normalize(replyText);
+      const existingText = readEditorText();
+      if (existingText && existingText !== expectedReply) {
         throw new Error("В поле ответа уже находится другой текст. Он не был изменён.");
       }
       if (!existingText) {
         field.click();
         field.focus();
-        document.execCommand("insertText", false, replyText);
+        const inserted = document.execCommand("insertText", false, replyText);
         field.dispatchEvent(new InputEvent("input", {
           bubbles: true,
           inputType: "insertText",
           data: replyText
         }));
+        // Некоторые версии Threads отображают ввод в textContent раньше innerText,
+        // поэтому проверяем оба DOM-представления, не ослабляя проверку точного совпадения.
+        await wait(150);
+        let actualText = readEditorText();
+        if (actualText !== expectedReply) {
+          const inner = normalize(field.innerText);
+          const text = normalize(field.textContent);
+          actualText = inner || text;
+        }
+        if (actualText !== expectedReply) {
+          throw new Error(
+            "Не удалось проверить точный текст ответа перед отправкой (execCommand=" +
+            String(inserted) + ", innerText=" + JSON.stringify(normalize(field.innerText).slice(0, 120)) +
+            ", textContent=" + JSON.stringify(normalize(field.textContent).slice(0, 120)) + ")."
+          );
+        }
       }
-      if (normalize(field.innerText) !== normalize(replyText)) {
-        throw new Error("Не удалось проверить точный текст ответа перед отправкой.");
+      if (readEditorText() !== expectedReply) {
+        throw new Error("Текст в поле ответа изменился после проверки. Отправка отменена.");
       }
 
       // Кнопка публикации ищется только внутри контейнера именно этого редактора.
