@@ -27,7 +27,14 @@ button:disabled{opacity:.5;cursor:wait}
 .top-actions{display:flex;gap:8px}
 .automation-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:9px}
 .automation-actions button{font-size:10px;padding:10px 5px}
-#automationState{margin:9px 0;color:#aaa;font-size:12px}\n#logPanel{margin-top:12px;border:1px solid #292d30;border-radius:8px;background:#0e1113;overflow:hidden}\n#logHeader{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;color:#ccc;font-size:12px}\n#clearLogs{padding:5px 8px;font-size:10px;background:#252a2e}\n#logList{max-height:190px;overflow:auto;padding:0 10px 9px}\n.log-entry{padding:5px 0;border-top:1px solid #202528;color:#aaa;font-size:11px;line-height:1.4;overflow-wrap:anywhere}\n.log-entry.error{color:#ff7189}\n.log-entry.success{color:#8ed6a2}
+#automationState{margin:9px 0;color:#aaa;font-size:12px}
+#logPanel{margin-top:12px;border:1px solid #292d30;border-radius:8px;background:#0e1113;overflow:hidden}
+#logHeader{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;color:#ccc;font-size:12px}
+#clearLogs{padding:5px 8px;font-size:10px;background:#252a2e}
+#logList{max-height:190px;overflow:auto;padding:0 10px 9px}
+.log-entry{padding:5px 0;border-top:1px solid #202528;color:#aaa;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.log-entry.error{color:#ff7189}
+.log-entry.success{color:#8ed6a2}
 .top-actions button{flex:1}
 </style>
 </head>
@@ -52,7 +59,8 @@ button:disabled{opacity:.5;cursor:wait}
   <button id="stopAutomation" class="secondary">СТОП</button>
 </div>
 <div id="automationState">Автоматизация остановлена</div>
-<div id="state">Откройте Threads в активной вкладке</div>\n<div id="logPanel"><div id="logHeader"><span>ЖУРНАЛ АВТОМАТИЗАЦИИ</span><button id="clearLogs" type="button">ОЧИСТИТЬ</button></div><div id="logList"></div></div>
+<div id="state">Откройте Threads в активной вкладке</div>
+<div id="logPanel"><div id="logHeader"><span>ЖУРНАЛ АВТОМАТИЗАЦИИ</span><button id="clearLogs" type="button">ОЧИСТИТЬ</button></div><div id="logList"></div></div>
 <div id="results"></div>
 <script src="popup.js"></script>
 </body>
