@@ -196,7 +196,7 @@
       cards = [...document.querySelectorAll('[data-pressable-container="true"]')];
       if (cards.length) break;
       if (attempt === 0 || (attempt + 1) % 10 === 0) {
-        automationLog("Ожидаем загрузку ленты Threads: " + (attempt + 1) + "/60");
+        automationLog("Ждём, пока Threads загрузит публикации…");
       }
       await wait(500);
     }
@@ -460,7 +460,7 @@
         // В Threads текст карточки и страницы может отличаться из-за сокращения,
         // форматирования и асинхронной подгрузки. Точный post ID в URL — главный
         // идентификатор; не блокируем правильную публикацию из-за несовпадения текста.
-        automationLog("Текст карточки отличается от отображения страницы, но ID публикации совпадает: " + postId);
+        // Текст в карточке может отображаться сокращённо — точный адрес публикации уже проверен.
       }
       if (author && author !== "Автор не определён") {
         const authorLinkFound = [...document.querySelectorAll('a[href*="/@"]')]
@@ -471,9 +471,9 @@
             return href.includes("/@" + expected) || text === expected;
           });
         if (!authorLinkFound && pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
-          automationLog("Автор подтверждён по тексту страницы: " + author);
+          // Автор найден на странице.
         } else if (!authorLinkFound) {
-          automationLog("Ссылка автора не найдена в DOM карточки, продолжаем по точному ID публикации: " + postId);
+          // Продолжаем проверку по точному адресу публикации.
         }
       }
       if (pageText.includes(normalize(replyText))) {
@@ -607,7 +607,7 @@
 
   async function runAutomationCycle() {
     automationLog("Начали проверять ленту.");
-    if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Предыдущий цикл ещё выполняется — новый пропущен"); return { success: true, busy: true }; }
+    if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Проверка ещё выполняется. Дождитесь её завершения."); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
     try {
       await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt: Date.now() });
@@ -717,7 +717,7 @@
             // Но ошибка одной публикации не останавливает весь цикл: идём к следующей.
             uncertain.add(post.key);
             await chrome.storage.local.set({ uncertainHistory: [...uncertain].slice(-1000) });
-            automationLog("Публикация помечена как требующая ручной проверки. Повтор не выполняем, продолжаем со следующей публикацией.", "error");
+            automationLog("Не удалось проверить, появился ли ответ. Проверьте эту публикацию вручную — повторно отправлять его не будем.", "error");
             continue;
           }
           automationLog("Ошибка при обработке " + (post.author || "публикации") + ": " + message, "error");
