@@ -174,7 +174,7 @@ app.get("/telegram/login", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org https://oauth.telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://oauth.telegram.org; frame-src https://oauth.telegram.org https://telegram.org; child-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org https://oauth.telegram.org 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self' https://oauth.telegram.org; frame-src https://oauth.telegram.org https://telegram.org; child-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
   res.type("html").send(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FERIXDI Threads — Telegram</title>
 <style>body{margin:0;background:#080A0B;color:#fff;font:16px Arial;display:grid;min-height:100vh;place-items:center}.box{max-width:420px;padding:28px;text-align:center}p{color:#aaa;line-height:1.5}#status{margin-top:22px;color:#6CA9D4}</style></head>
