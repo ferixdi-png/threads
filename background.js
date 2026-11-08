@@ -187,6 +187,8 @@ chrome.alarms.onAlarm.addListener(async alarm => {
     await runCycleInActiveThreadsTab();
   } catch (error) {
     console.warn("FERIXDI scheduled cycle:", error);
+    await writeAutomationLog("Ошибка запланированного цикла: " + String(error?.message || error) + ". Повторим через интервал из настроек.", "error");
+    await scheduleAutomation();
   }
 });
 
