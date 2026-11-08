@@ -524,9 +524,12 @@
           errors++;
           const message = String(error?.message || error);
           if (/не подтвердил|проверь ответ вручную|повторную отправку/i.test(message)) {
+            // Не повторяем потенциально уже отправленный ответ, чтобы не создать дубль.
+            // Но ошибка одной публикации не останавливает весь цикл: идём к следующей.
             uncertain.add(post.key);
             await chrome.storage.local.set({ uncertainHistory: [...uncertain].slice(-1000) });
-            break;
+            automationLog("Публикация помечена как требующая ручной проверки. Повтор не выполняем, продолжаем со следующей публикацией.", "error");
+            continue;
           }
           automationLog("Ошибка при обработке " + (post.author || "публикации") + ": " + message, "error");
           console.warn("FERIXDI automation:", message);
