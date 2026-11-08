@@ -21,9 +21,11 @@ async function refreshLicense() {
     if (result?.active) {
       licenseStatus.textContent = `Доступ активен до: ${formatDate(result.expiresAt)}`;
       licenseForm.hidden = true;
+      document.getElementById("telegramLogin").hidden = true;
     } else {
       licenseStatus.textContent = "Для генерации комментариев активируйте доступ";
       licenseForm.hidden = false;
+      document.getElementById("telegramLogin").hidden = false;
     }
   } catch {
     licenseStatus.textContent = "Не удалось проверить лицензию";
