@@ -324,6 +324,7 @@
         const diagnostics = [...existingCard.querySelectorAll(
           'button, [role="button"], [tabindex="0"], [data-testid]'
         )].filter(element => element.getClientRects().length > 0).map(element => ({
+          tag: element.tagName,
           role: element.getAttribute("role"),
           aria: element.getAttribute("aria-label"),
           title: element.getAttribute("title"),
@@ -334,8 +335,17 @@
             svg.querySelector("title")?.textContent || ""
           ).filter(Boolean).join(",")
         }));
+        const svgDiagnostics = [...existingCard.querySelectorAll("svg")].slice(0, 24).map(svg => ({
+          svgLabel: svg.getAttribute("aria-label") || svg.getAttribute("title") ||
+            svg.querySelector("title")?.textContent || "",
+          parentTag: svg.parentElement?.tagName || "",
+          parentRole: svg.parentElement?.getAttribute("role") || "",
+          parentAria: svg.parentElement?.getAttribute("aria-label") || "",
+          parentTestId: svg.parentElement?.getAttribute("data-testid") || "",
+          parentHtml: (svg.parentElement?.outerHTML || "").slice(0, 450)
+        }));
         automationLog("Кнопка ответа не определена однозначно. Найдено кандидатов: " +
-          replyActions.length + ". Элементы карточки: " + JSON.stringify(diagnostics).slice(0, 3500), "error");
+          replyActions.length + ". Элементы карточки: " + JSON.stringify(diagnostics).slice(0, 2500) + ". SVG-контекст: " + JSON.stringify(svgDiagnostics).slice(0, 4500), "error");
         throw new Error("Не удалось однозначно найти кнопку ответа у выбранной публикации. Диагностика элементов записана в журнал.");
       }
 
