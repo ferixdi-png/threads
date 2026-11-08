@@ -44,13 +44,14 @@ jobs:
           Для работы требуется действующая лицензия FERIXDI Threads.
           Пользовательские настройки в этой сборке отключены. Серверные инструкции и генерация выполняются на стороне FERIXDI.
           EOF
-          cd dist
-          zip -qr ../FERIXDI-Threads-Protected.zip .
+          test -f dist/manifest.json
+          test ! -f dist/options.html
+          test ! -f dist/options.js
 
       - name: Upload protected package
         uses: actions/upload-artifact@v4
         with:
           name: FERIXDI-Threads-Protected
-          path: FERIXDI-Threads-Protected.zip
+          path: dist/
           if-no-files-found: error
           retention-days: 30
