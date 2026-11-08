@@ -18,12 +18,12 @@
     const normalize = value => String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
     const nodes = [...document.querySelectorAll('[role="tab"], a, button, [role="button"]')];
     const matches = nodes.map(node => {
-      const label = normalize([
+      const labels = [
         node.innerText,
         node.getAttribute("aria-label"),
         node.getAttribute("title")
-      ].filter(Boolean).join(" "));
-      if (!/^(для вас|for you)$/.test(label)) return null;
+      ].filter(Boolean).map(normalize);
+      if (!labels.some(label => /^(для вас|for you)$/.test(label))) return null;
       const className = typeof node.className === "string" ? node.className : "";
       const selected =
         node.getAttribute("aria-selected") === "true" ||
