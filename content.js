@@ -330,11 +330,9 @@
         field.click();
         field.focus();
         const inserted = document.execCommand("insertText", false, replyText);
-        field.dispatchEvent(new InputEvent("input", {
-          bubbles: true,
-          inputType: "insertText",
-          data: replyText
-        }));
+        // execCommand("insertText") сам генерирует нативное событие input.
+        // Повторная ручная отправка InputEvent может заставить редактор Threads
+        // повторно применить тот же текст, поэтому не дублируем событие.
         // Некоторые версии Threads отображают ввод в textContent раньше innerText,
         // поэтому проверяем оба DOM-представления, не ослабляя проверку точного совпадения.
         await wait(150);
