@@ -448,7 +448,8 @@
         commentsPerCycle: 1,
         intervalMin: 30,
         licenseToken: "",
-        automationRunning: false
+        automationRunning: false,
+        prompt: ""
       });
       if (!settings.automationRunning) return { success: false, stopped: true };
       if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
