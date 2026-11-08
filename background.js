@@ -74,7 +74,11 @@ chrome.alarms.onAlarm.addListener(async alarm => {
   if (pending.pendingReloadTabId === tab.id) return;
   await chrome.storage.local.set({ pendingReloadTabId: tab.id });
   try {
-    await chrome.tabs.reload(tab.id);
+    if ((tab.url || "").includes("/post/")) {
+      await chrome.tabs.update(tab.id, { url: "https://www.threads.com/" });
+    } else {
+      await chrome.tabs.reload(tab.id);
+    }
   } catch (error) {
     await chrome.storage.local.remove("pendingReloadTabId");
     console.warn("FERIXDI: не удалось обновить ленту Threads", error);
