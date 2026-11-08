@@ -345,10 +345,17 @@
           actualText = inner || text;
         }
         if (actualText !== expectedReply) {
+          const innerDiagnostic = normalize(field.innerText);
+          const textDiagnostic = normalize(field.textContent);
           throw new Error(
             "Не удалось проверить точный текст ответа перед отправкой (execCommand=" +
-            String(inserted) + ", innerText=" + JSON.stringify(normalize(field.innerText).slice(0, 120)) +
-            ", textContent=" + JSON.stringify(normalize(field.textContent).slice(0, 120)) + ")."
+            String(inserted) +
+            ", expectedLength=" + expectedReply.length +
+            ", innerTextLength=" + innerDiagnostic.length +
+            ", textContentLength=" + textDiagnostic.length +
+            ", expected=" + JSON.stringify(expectedReply.slice(0, 350)) +
+            ", innerText=" + JSON.stringify(innerDiagnostic.slice(0, 350)) +
+            ", textContent=" + JSON.stringify(textDiagnostic.slice(0, 350)) + ")."
           );
         }
       }
