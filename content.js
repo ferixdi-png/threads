@@ -391,7 +391,12 @@
       document.execCommand("insertText", false, replyText);
       field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: replyText }));
     }
-    if ((field.innerText || "").trim() !== replyText) {
+    const normalizeEditorText = value =>
+      String(value || "")
+        .replace(/[\u00a0\u200b-\u200d\ufeff]/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (normalizeEditorText(field.innerText) !== normalizeEditorText(replyText)) {
       throw new Error("Не удалось проверить текст ответа перед отправкой.");
     }
 
