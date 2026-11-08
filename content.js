@@ -16,7 +16,7 @@
 
   function getForYouTabState() {
     const normalize = value => String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
-    const nodes = [...document.querySelectorAll('[role="tab"], a, button, [role="button"]')];
+    const nodes = [...document.querySelectorAll('[role="tab"], a, button, [role="button"], [aria-label], [title]')];
     const matches = nodes.map(node => {
       const labels = [
         node.innerText,
@@ -24,14 +24,22 @@
         node.getAttribute("title")
       ].filter(Boolean).map(normalize);
       if (!labels.some(label => /^(для вас|for you)$/.test(label))) return null;
-      const className = typeof node.className === "string" ? node.className : "";
-      const selected =
-        node.getAttribute("aria-selected") === "true" ||
-        node.getAttribute("aria-current") === "page" ||
-        node.getAttribute("aria-pressed") === "true" ||
-        node.getAttribute("data-state") === "active" ||
-        node.getAttribute("data-active") === "true" ||
-        /(^|\s)(active|selected|current)(\s|$)/i.test(className);
+      let selected = false;
+      let current = node;
+      for (let depth = 0; current && depth < 3; depth++, current = current.parentElement) {
+        const className = typeof current.className === "string" ? current.className : "";
+        if (
+          current.getAttribute("aria-selected") === "true" ||
+          current.getAttribute("aria-current") === "page" ||
+          current.getAttribute("aria-pressed") === "true" ||
+          current.getAttribute("data-state") === "active" ||
+          current.getAttribute("data-active") === "true" ||
+          /(^|\s)(active|selected|current)(\s|$)/i.test(className)
+        ) {
+          selected = true;
+          break;
+        }
+      }
       return { selected, role: node.getAttribute("role") || node.tagName.toLowerCase() };
     }).filter(Boolean);
     return {
