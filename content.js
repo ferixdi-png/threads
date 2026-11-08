@@ -564,8 +564,19 @@
       return true;
     }
     if (message?.type === "FERIXDI_AUTOMATION_CYCLE") {
-      runAutomationCycle().then(sendResponse).catch(error => sendResponse({ success: false, error: error.message }));
-      return true;
+      // Не держим message channel открытым на весь цикл: он может длиться
+      // дольше жизненного цикла вкладки/сообщения. Подтверждаем запуск сразу,
+      // а ход и итог цикла продолжаем передавать через журнал автоматизации.
+      if (globalThis.__FERIXDI_CYCLE_RUNNING__) {
+        sendResponse({ success: true, busy: true });
+        return false;
+      }
+      const cycleTask = runAutomationCycle();
+      sendResponse({ success: true, started: true });
+      cycleTask.catch(error => {
+        automationLog("Рабочий цикл завершился с ошибкой: " + String(error?.message || error), "error");
+      });
+      return false;
     }
   });
 }
