@@ -125,6 +125,15 @@
     const seen = new Set();
     let skipped = 0;
     let failed = 0;
+    const skipReasons = {
+      replies: 0,
+      media: 0,
+      textTooShort: 0,
+      stopWord: 0,
+      seoMismatch: 0,
+      missingPostUrl: 0,
+      interactionsUnknownOrLow: 0
+    };
 
     for (const card of cards) {
       try {
@@ -134,6 +143,7 @@
 
           if (isReply) {
             skipped++;
+            skipReasons.replies++;
             continue;
           }
         }
@@ -150,6 +160,7 @@
 
           if (hasImage || card.querySelector("video")) {
             skipped++;
+            skipReasons.media++;
             continue;
           }
         }
@@ -158,6 +169,7 @@
 
         if (text.length < Number(settings.minimumTextLength || 0)) {
           skipped++;
+          skipReasons.textTooShort++;
           continue;
         }
 
@@ -165,11 +177,13 @@
 
         if (stopWords.some(term => folded.includes(term))) {
           skipped++;
+          skipReasons.stopWord++;
           continue;
         }
 
         if (seoWords.length && !seoWords.some(term => folded.includes(term))) {
           skipped++;
+          skipReasons.seoMismatch++;
           continue;
         }
 
@@ -195,6 +209,7 @@
 
         if (!url) {
           skipped++;
+          skipReasons.missingPostUrl++;
           continue;
         }
 
@@ -211,6 +226,7 @@
         if (Number(settings.minimumInteractions) > 0 &&
             (totalInteractions === null || totalInteractions < Number(settings.minimumInteractions))) {
           skipped++;
+          skipReasons.interactionsUnknownOrLow++;
           continue;
         }
 
@@ -232,12 +248,14 @@
       }
     }
 
+    automationLog("Причины пропуска карточек: " + JSON.stringify(skipReasons));
     return {
       success: true,
       totalCards: cards.length,
       found: results.length,
       skipped,
       failed,
+      skipReasons,
       posts: results
     };
   }
