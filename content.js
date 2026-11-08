@@ -281,8 +281,30 @@
 
     let editorInfo = await inspectEditors();
     let inlineCandidates = editorInfo.filter(x => x.postMatch && x.postLinkDepth > 0);
+
+    // Если редактор ещё не открыт, открываем ответ именно из целевой карточки.
+    if (inlineCandidates.length === 0) {
+      const replyActions = [...existingCard.querySelectorAll('button, [role="button"]')].filter(button => {
+        const label = [
+          button.getAttribute("aria-label"),
+          button.getAttribute("title"),
+          button.innerText
+        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim();
+        return /^(reply|ответить|ответ)$/i.test(label);
+      });
+
+      if (replyActions.length !== 1) {
+        throw new Error("Не удалось однозначно найти кнопку ответа у выбранной публикации. Отправка отменена.");
+      }
+
+      replyActions[0].click();
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      editorInfo = await inspectEditors();
+      inlineCandidates = editorInfo.filter(x => x.postMatch);
+    }
+
     if (inlineCandidates.length !== 1) {
-      throw new Error("Не удалось однозначно найти поле ответа именно под выбранной публикацией. Отправка отменена.");
+      throw new Error("Не удалось однозначно связать поле ответа с выбранной публикацией. Отправка отменена.");
     }
 
     let selected = editorInfo.find(x => x.publishDepth > 0 && x.postMatch && x.text === replyText);
