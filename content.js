@@ -616,7 +616,8 @@
         intervalMin: 30,
         licenseToken: "",
         automationRunning: false,
-        prompt: ""
+        prompt: "",
+        responseLength: 300
       });
       if (!settings.automationRunning) return { success: false, stopped: true };
       if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
@@ -636,7 +637,10 @@
       const promptText = String(settings.prompt || "");
       const shortStyle = /коротк|кратк|лаконич|без\s+воды/i.test(promptText);
       const declaredLength = promptText.match(/максимальная длина\s*[—:-]\s*(\d+)\s*символ/i);
-      const requestedLength = declaredLength ? Number(declaredLength[1]) : (shortStyle ? 180 : 300);
+      const configuredLength = Number(settings.responseLength);
+      const requestedLength = Number.isFinite(configuredLength) && configuredLength >= 180
+        ? configuredLength
+        : declaredLength ? Number(declaredLength[1]) : (shortStyle ? 180 : 300);
       const maxCommentLength = Number.isFinite(requestedLength) ? Math.max(1, Math.min(500, requestedLength)) : 300;
       const intervalMs = Math.max(30, Number(settings.intervalMin) || 30) * 1000;
 
