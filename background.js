@@ -80,6 +80,31 @@ async function scheduleAutomation() {
   });
 }
 
+async function reloadThreadsTab(tabId) {
+  await writeAutomationLog("Обновляем вкладку Threads перед началом цикла");
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      clearTimeout(timeoutId);
+      if (error) reject(error);
+      else resolve();
+    };
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === "complete") finish();
+    };
+    const timeoutId = setTimeout(() => finish(new Error("Истекло время ожидания обновления вкладки Threads.")), 45000);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.reload(tabId, {}, () => {
+      const error = chrome.runtime.lastError;
+      if (error) finish(new Error("Не удалось обновить вкладку Threads: " + error.message));
+    });
+  });
+  await new Promise(resolve => setTimeout(resolve, 1200));
+}
+
 async function runCycleInActiveThreadsTab() {
   await writeAutomationLog("Проверяем активную вкладку Threads");
   const state = await chrome.storage.local.get("automationRunning");
@@ -89,7 +114,10 @@ async function runCycleInActiveThreadsTab() {
     throw new Error("Откройте Threads в активной вкладке браузера и нажмите «Запустить» ещё раз.");
   }
   try {
-    await writeAutomationLog("Подключаем скрипт автоматизации к вкладке");
+    await reloadThreadsTab(tab.id);
+    const afterReload = await chrome.storage.local.get("automationRunning");
+    if (!afterReload.automationRunning) return { success: false, stopped: true };
+    await writeAutomationLog("Вкладка Threads обновлена. Подключаем скрипт автоматизации");
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
     const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
