@@ -15,7 +15,7 @@
   }
 
   function getForYouTabState() {
-    const normalize = value => String(value || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+    const normalize = value => String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
     const nodes = [...document.querySelectorAll('[role="tab"], a, button, [role="button"]')];
     const matches = nodes.map(node => {
       const label = normalize([
@@ -31,7 +31,7 @@
         node.getAttribute("aria-pressed") === "true" ||
         node.getAttribute("data-state") === "active" ||
         node.getAttribute("data-active") === "true" ||
-        /(^|\\s)(active|selected|current)(\\s|$)/i.test(className);
+        /(^|\s)(active|selected|current)(\s|$)/i.test(className);
       return { selected, role: node.getAttribute("role") || node.tagName.toLowerCase() };
     }).filter(Boolean);
     return {
@@ -49,13 +49,7 @@
     // Короткие аббревиатуры вроде AI и ИИ ищем как отдельные слова,
     // иначе "ai" ошибочно совпадает с daily, said, paid и другими словами.
     if ([...keyword].length <= 3) {
-      const escaped = keyword.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  function normalizeList(value) {
-    return String(value || "")
-      .split(/[\n,;]+/)
-      .map(x => x.trim().toLocaleLowerCase())
-      .filter(Boolean);
-  }
-");
+      const escaped = keyword.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
       return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
     }
     return source.includes(keyword);
