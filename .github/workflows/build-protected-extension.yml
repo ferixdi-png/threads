@@ -1,0 +1,56 @@
+name: Build protected FERIXDI Threads extension
+
+on:
+  push:
+    branches:
+      - ferixdi-customer-protected-20261108
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install obfuscator
+        run: npm install --global javascript-obfuscator@4.1.1
+
+      - name: Prepare protected extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp manifest.json popup.html content.js background.js popup.js dist/
+          javascript-obfuscator background.js --output dist/background.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
+          javascript-obfuscator content.js --output dist/content.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
+          javascript-obfuscator popup.js --output dist/popup.js --compact true --string-array true --string-array-encoding base64 --rename-globals false
+          cat > dist/INSTALL.txt <<'EOF'
+          FERIXDI Threads — защищённая клиентская сборка
+
+          1. Распакуйте архив в отдельную папку.
+          2. Откройте страницу расширений браузера.
+          3. Включите режим разработчика.
+          4. Выберите «Загрузить распакованное расширение» и укажите эту папку.
+
+          Для работы требуется действующая лицензия FERIXDI Threads.
+          Пользовательские настройки в этой сборке отключены. Серверные инструкции и генерация выполняются на стороне FERIXDI.
+          EOF
+          cd dist
+          zip -qr ../FERIXDI-Threads-Protected.zip .
+
+      - name: Upload protected package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FERIXDI-Threads-Protected
+          path: FERIXDI-Threads-Protected.zip
+          if-no-files-found: error
+          retention-days: 30
