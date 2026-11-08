@@ -117,8 +117,8 @@ async function refreshAutomationStatus() {
   try {
     const result = await send({ type: "FERIXDI_AUTOMATION_STATUS" });
     node.textContent = result.state === "running"
-      ? "Автоматизация активна · работа идёт в открытой вкладке Threads"
-      : result.state === "paused" ? "Автоматизация на паузе" : "Автоматизация остановлена";
+      ? "Автоматизация работает · проверяем вашу ленту Threads"
+      : result.state === "paused" ? "Пауза · следующий запуск начнётся автоматически" : "Автоматизация остановлена";
   } catch {
     node.textContent = "Не удалось получить статус автоматизации";
   }
