@@ -39,5 +39,6 @@
       "run_at": "document_idle"
     }
   ],
-  "version_name": "Protected"
+  "version_name": "Protected",
+  "options_page": "options.html"
 }
