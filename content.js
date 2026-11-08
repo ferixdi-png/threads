@@ -285,9 +285,9 @@
       throw new Error("Не удалось однозначно найти поле ответа именно под выбранной публикацией. Отправка отменена.");
     }
 
-    let selected = editorInfo.find(x => x.publishDepth > 0 && x.text === replyText);
+    let selected = editorInfo.find(x => x.publishDepth > 0 && x.postMatch && x.text === replyText);
     if (!selected) {
-      let expanded = editorInfo.filter(x => x.publishDepth > 0);
+      let expanded = editorInfo.filter(x => x.publishDepth > 0 && x.postMatch);
       if (expanded.length === 1) selected = expanded[0];
       else if (expanded.length > 1) throw new Error("Открыто несколько редакторов ответа. Отправка отменена.");
     }
