@@ -92,6 +92,22 @@ licenseForm.addEventListener("submit", async event => {
   }
 });
 
+document.getElementById("openThreads").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = "ОТКРЫВАЕМ THREADS...";
+  try {
+    const result = await send({ type: "FERIXDI_OPEN_THREADS" });
+    if (!result?.success) throw new Error(result?.error || "Не удалось открыть Threads");
+    state.textContent = "Войдите в свой аккаунт Threads, затем выберите вкладку «Для вас» и вернитесь сюда.";
+  } catch (error) {
+    state.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "ПЕРЕЙТИ В THREADS";
+  }
+});
+
 document.getElementById("settings").addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
 });
