@@ -13,7 +13,7 @@ The service is configured for the Frankfurt region and the free plans for initia
 
 ## Required environment variables
 
-Render Blueprint generates `JWT_SECRET` and connects `DATABASE_URL` automatically. Set `KIE_API_KEY` in the service's Environment page. Do not commit this secret to GitHub or send it in chat.
+Render Blueprint generates `JWT_SECRET` and connects `DATABASE_URL` automatically. Set `KIE_API_KEY` and `TELEGRAM_BOT_TOKEN` in the service's Environment page. Do not commit these secrets to GitHub or send them in chat. In BotFather, configure the Telegram Login Widget domain as `ferixdi-threads-api-7ar1.onrender.com`.
 
 `PROMO_CODES_JSON` defaults to:
 ```json
@@ -34,7 +34,11 @@ DATABASE_URL=postgresql://... JWT_SECRET=... KIE_API_KEY=... npm start
 Health check: `GET /health`
 
 Endpoints:
-- `POST /api/activate` — activate a promo code for an installation.
+- `POST /api/telegram/start` — create a short-lived Telegram login session.
+- `GET /telegram/login?state=...` — Telegram Login Widget page.
+- `POST /api/telegram/auth` — validate Telegram signature server-side.
+- `GET /api/telegram/status?state=...` — retrieve the short-lived activation ticket.
+- `POST /api/activate` — activate a promo code using a verified Telegram ticket. The 24-hour code is redeemable once per Telegram account; 30-day codes remain available to different users.
 - `POST /api/generate` — generate a text-only Threads reply (requires a valid license token).
 
 ## Important
