@@ -380,17 +380,24 @@ app.post("/api/generate", auth, async (req, res) => {
       .replace(/\s+/g, " ")
       .trim();
 
-    // Убираем повтор всего комментария, даже если модель изменила пробелы/переносы.
-    const commentWords = comment.split(/\s+/).filter(Boolean);
-    if (commentWords.length >= 2 && commentWords.length % 2 === 0) {
-      const halfWords = commentWords.length / 2;
-      const normalizeWords = words => words
-        .map(word => word.toLocaleLowerCase("ru-RU").replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, ""))
-        .join(" ");
-      if (normalizeWords(commentWords.slice(0, halfWords)) ===
-          normalizeWords(commentWords.slice(halfWords))) {
-        comment = commentWords.slice(0, halfWords).join(" ").trim();
-        console.log("Duplicate generated comment removed");
+    // Убираем повтор всего комментария, даже если копии склеены точкой без пробела.
+    const normalizeDuplicate = value =>
+      value.toLocaleLowerCase("ru-RU").replace(/[\s\p{P}\p{S}]+/gu, "");
+    const normalizedComment = normalizeDuplicate(comment);
+    if (normalizedComment.length >= 2 && normalizedComment.length % 2 === 0) {
+      const halfNormalized = normalizedComment.length / 2;
+      if (normalizedComment.slice(0, halfNormalized) === normalizedComment.slice(halfNormalized)) {
+        let boundary = 0;
+        for (let i = 1; i <= comment.length; i++) {
+          if (normalizeDuplicate(comment.slice(0, i)).length === halfNormalized) {
+            boundary = i;
+            break;
+          }
+        }
+        if (boundary > 0) {
+          comment = comment.slice(0, boundary).trim();
+          console.log("Duplicate generated comment removed");
+        }
       }
     }
 
