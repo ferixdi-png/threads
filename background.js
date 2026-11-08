@@ -52,11 +52,11 @@ async function scheduleAutomation() {
   });
 }
 
-const pendingReloads = new Set();
-
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
-  if (changeInfo.status !== "complete" || !pendingReloads.has(tabId)) return;
-  pendingReloads.delete(tabId);
+  if (changeInfo.status !== "complete") return;
+  const pending = await chrome.storage.local.get("pendingReloadTabId");
+  if (pending.pendingReloadTabId !== tabId) return;
+  await chrome.storage.local.remove("pendingReloadTabId");
   try {
     await chrome.tabs.sendMessage(tabId, { type: "FERIXDI_AUTOMATION_CYCLE" });
   } catch (error) {
@@ -70,12 +70,13 @@ chrome.alarms.onAlarm.addListener(async alarm => {
   if (!state.automationRunning) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) return;
-  if (pendingReloads.has(tab.id)) return;
-  pendingReloads.add(tab.id);
+  const pending = await chrome.storage.local.get("pendingReloadTabId");
+  if (pending.pendingReloadTabId === tab.id) return;
+  await chrome.storage.local.set({ pendingReloadTabId: tab.id });
   try {
     await chrome.tabs.reload(tab.id);
   } catch (error) {
-    pendingReloads.delete(tab.id);
+    await chrome.storage.local.remove("pendingReloadTabId");
     console.warn("FERIXDI: не удалось обновить ленту Threads", error);
   }
 });
