@@ -33,17 +33,24 @@ if (!process.env.DATABASE_URL || !JWT_SECRET || !KIE_API_KEY || !TELEGRAM_BOT_TO
 }
 
 app.use(helmet());
-app.use(cors({
-  origin: (origin, callback) => {
-    if (
-      !origin ||
-      origin.startsWith("chrome-extension://") ||
-      origin === "https://www.threads.com" ||
-      origin === "https://threads.com"
-    ) return callback(null, true);
-    return callback(new Error("Origin not allowed"));
-  }
-}));
+app.use((req, res, next) => {
+  const isTelegramAuthFrame =
+    req.path === "/api/telegram/auth" &&
+    req.headers.origin === "https://oauth.telegram.org";
+
+  cors({
+    origin: (origin, callback) => {
+      if (
+        !origin ||
+        origin.startsWith("chrome-extension://") ||
+        origin === "https://www.threads.com" ||
+        origin === "https://threads.com" ||
+        isTelegramAuthFrame
+      ) return callback(null, true);
+      return callback(new Error("Origin not allowed"));
+    }
+  })(req, res, next);
+});
 app.use(express.json({ limit: "32kb" }));
 app.use("/api/", rateLimit({
   windowMs: 60_000,
