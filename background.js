@@ -147,7 +147,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         pendingReloadTabId: tab.id
       });
       await scheduleAutomation();
-      await chrome.tabs.reload(tab.id);
+      try {
+        await chrome.tabs.reload(tab.id);
+      } catch (error) {
+        await chrome.storage.local.set({ automationRunning: false, automationState: "stopped" });
+        await chrome.storage.local.remove("pendingReloadTabId");
+        await chrome.alarms.clear(AUTOMATION_ALARM);
+        throw error;
+      }
       return { success: true, state: "running" };
     }
 
