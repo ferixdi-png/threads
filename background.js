@@ -39,6 +39,36 @@ async function postJson(path, body, token) {
   return data;
 }
 
+const AUTOMATION_ALARM = "ferixdi-threads-automation";
+
+async function scheduleAutomation() {
+  const settings = await chrome.storage.local.get({ intervalMin: 30, automationRunning: false });
+  if (!settings.automationRunning) {
+    await chrome.alarms.clear(AUTOMATION_ALARM);
+    return;
+  }
+  await chrome.alarms.create(AUTOMATION_ALARM, {
+    periodInMinutes: Math.max(0.5, Number(settings.intervalMin || 30) / 60)
+  });
+}
+
+chrome.alarms.onAlarm.addListener(async alarm => {
+  if (alarm.name !== AUTOMATION_ALARM) return;
+  const state = await chrome.storage.local.get("automationRunning");
+  if (!state.automationRunning) return;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) return;
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
+  } catch (error) {
+    console.warn("FERIXDI: не удалось запустить цикл в активной вкладке Threads", error);
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  scheduleAutomation().catch(error => console.warn("FERIXDI schedule:", error));
+});
+
 chrome.runtime.onInstalled.addListener(async () => {
   const current = await chrome.storage.local.get(Object.keys(DEFAULTS));
   const missing = {};
@@ -47,6 +77,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
   if (Object.keys(missing).length) await chrome.storage.local.set(missing);
   await getInstallationId();
+  const state = await chrome.storage.local.get({ automationRunning: false });
+  if (state.automationRunning) await scheduleAutomation();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -71,6 +103,38 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         licenseExpiresAt: data.expiresAt
       });
       return { success: true, expiresAt: data.expiresAt };
+    }
+
+    if (message?.type === "FERIXDI_AUTOMATION_START") {
+      const saved = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "intervalMin"]);
+      if (!saved.licenseToken || !saved.licenseExpiresAt ||
+          new Date(saved.licenseExpiresAt).getTime() <= Date.now()) {
+        throw new Error("Для запуска автоматизации сначала активируйте доступ.");
+      }
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
+        throw new Error("Откройте Threads в активной вкладке браузера.");
+      }
+      await chrome.storage.local.set({ automationRunning: true, automationState: "running" });
+      await scheduleAutomation();
+      return { success: true, state: "running" };
+    }
+
+    if (message?.type === "FERIXDI_AUTOMATION_PAUSE") {
+      await chrome.storage.local.set({ automationRunning: false, automationState: "paused" });
+      await chrome.alarms.clear(AUTOMATION_ALARM);
+      return { success: true, state: "paused" };
+    }
+
+    if (message?.type === "FERIXDI_AUTOMATION_STOP") {
+      await chrome.storage.local.set({ automationRunning: false, automationState: "stopped" });
+      await chrome.alarms.clear(AUTOMATION_ALARM);
+      return { success: true, state: "stopped" };
+    }
+
+    if (message?.type === "FERIXDI_AUTOMATION_STATUS") {
+      const state = await chrome.storage.local.get(["automationRunning", "automationState"]);
+      return { success: true, state: state.automationState || "stopped", running: Boolean(state.automationRunning) };
     }
 
     if (message?.type === "FERIXDI_GENERATE") {
