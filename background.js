@@ -2,6 +2,11 @@ const API_BASE_URL = "https://ferixdi-threads-api-7ar1.onrender.com";
 
 const DEFAULTS = {
   enabled: false,
+  automationRunning: false,
+  automationState: "stopped",
+  publishedHistory: [],
+  skippedHistory: [],
+  uncertainHistory: [],
   commentsPerCycle: 2,
   intervalMin: 30,
   minimumTextLength: 35,
@@ -58,6 +63,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   if (pending.pendingReloadTabId !== tabId) return;
   await chrome.storage.local.remove("pendingReloadTabId");
   try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
     await chrome.tabs.sendMessage(tabId, { type: "FERIXDI_AUTOMATION_CYCLE" });
   } catch (error) {
     console.warn("FERIXDI: не удалось запустить цикл после обновления Threads", error);
