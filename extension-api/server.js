@@ -21,11 +21,14 @@ const pool = new Pool({
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const KIE_API_KEY = process.env.KIE_API_KEY;
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TELEGRAM_BOT_USERNAME = "Ferixdi_app_Bot";
+const PUBLIC_API_URL = "https://ferixdi-threads-api-7ar1.onrender.com";
 const KIE_URL = "https://api.kie.ai/openai/v1/responses";
 const MODEL = "deepseek-v4-1-flash";
 
-if (!process.env.DATABASE_URL || !JWT_SECRET || !KIE_API_KEY) {
-  console.error("Required env vars: DATABASE_URL, JWT_SECRET, KIE_API_KEY");
+if (!process.env.DATABASE_URL || !JWT_SECRET || !KIE_API_KEY || !TELEGRAM_BOT_TOKEN) {
+  console.error("Required env vars: DATABASE_URL, JWT_SECRET, KIE_API_KEY, TELEGRAM_BOT_TOKEN");
   process.exit(1);
 }
 
@@ -72,6 +75,25 @@ async function initDb() {
     revoked BOOLEAN NOT NULL DEFAULT FALSE
   )`);
 
+  await pool.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
+    state_hash TEXT PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    telegram_user_hash TEXT,
+    ticket TEXT UNIQUE,
+    ticket_expires_at TIMESTAMPTZ,
+    consumed_at TIMESTAMPTZ
+  )`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS promo_redemptions (
+    promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
+    telegram_user_hash TEXT NOT NULL,
+    redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (promo_code_hash, telegram_user_hash)
+  )`);
+
+  await pool.query("CREATE INDEX IF NOT EXISTS telegram_auth_sessions_expiry_idx ON telegram_auth_sessions(expires_at)");
+
   for (const [code, duration] of Object.entries(promoConfig)) {
     const hours = Number(duration) * 24;
     if (Number.isInteger(hours) && hours > 0) {
@@ -115,99 +137,133 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "FERIXDI Threads API" });
 });
 
+
+function validTelegramLogin(user) {
+  if (!user || !/^\d{1,20}$/.test(String(user.id || ""))) return false;
+  const authDate = Number(user.auth_date);
+  if (!Number.isInteger(authDate) || Math.abs(Date.now() / 1000 - authDate) > 300) return false;
+  if (typeof user.hash !== "string" || !/^[a-f0-9]{64}$/i.test(user.hash)) return false;
+  const checkString = Object.keys(user)
+    .filter(key => key !== "hash" && user[key] !== undefined && user[key] !== null)
+    .sort()
+    .map(key => key + "=" + String(user[key]))
+    .join("\n");
+  const secret = crypto.createHash("sha256").update(TELEGRAM_BOT_TOKEN).digest();
+  const expected = crypto.createHmac("sha256", secret).update(checkString).digest("hex");
+  const actualBuffer = Buffer.from(user.hash, "hex");
+  const expectedBuffer = Buffer.from(expected, "hex");
+  return actualBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(actualBuffer, expectedBuffer);
+}
+
+app.post("/api/telegram/start", async (_req, res) => {
+  try {
+    const state = crypto.randomBytes(32).toString("hex");
+    await pool.query("INSERT INTO telegram_auth_sessions(state_hash, expires_at) VALUES($1, NOW() + INTERVAL '10 minutes')", [sha(state)]);
+    return res.json({ state, loginUrl: PUBLIC_API_URL + "/telegram/login?state=" + state });
+  } catch (error) {
+    console.error("telegram start error", error);
+    return res.status(500).json({ error: "Не удалось начать проверку Telegram" });
+  }
+});
+
+app.get("/telegram/login", async (req, res) => {
+  const state = String(req.query.state || "");
+  if (!/^[a-f0-9]{64}$/.test(state)) return res.status(400).send("Некорректный запрос авторизации");
+  const session = await pool.query("SELECT state_hash FROM telegram_auth_sessions WHERE state_hash = $1 AND expires_at > NOW() AND ticket IS NULL", [sha(state)]);
+  if (!session.rowCount) return res.status(410).send("Ссылка авторизации истекла. Вернитесь в расширение и начните заново.");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
+  res.type("html").send(`<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FERIXDI Threads — Telegram</title>
+<style>body{margin:0;background:#080A0B;color:#fff;font:16px Arial;display:grid;min-height:100vh;place-items:center}.box{max-width:420px;padding:28px;text-align:center}p{color:#aaa;line-height:1.5}#status{margin-top:22px;color:#6CA9D4}</style></head>
+<body><main class="box"><h2>Подтверждение Telegram</h2><p>Войдите через Telegram, чтобы привязать доступ к вашему аккаунту. Пароль и код входа Telegram не передаются расширению.</p>
+<div id="widget"></div><div id="status">Ожидаем подтверждение...</div></main>
+<script>const state=${JSON.stringify(state)};function onTelegramAuth(user){document.getElementById("status").textContent="Проверяем аккаунт...";fetch("/api/telegram/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({state,user})}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Ошибка проверки");return d;}).then(()=>{document.getElementById("status").textContent="Telegram подтверждён. Вернитесь в расширение и нажмите «Активировать».";}).catch(e=>{document.getElementById("status").textContent=e.message;});}window.onTelegramAuth=onTelegramAuth;</script>
+<script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="${TELEGRAM_BOT_USERNAME}" data-size="large" data-userpic="false" data-onauth="onTelegramAuth(user)" data-request-access="write"></script>
+</body></html>`);
+});
+
+app.post("/api/telegram/auth", async (req, res) => {
+  const state = String(req.body?.state || "");
+  const user = req.body?.user;
+  if (!/^[a-f0-9]{64}$/.test(state) || !validTelegramLogin(user)) return res.status(401).json({ error: "Не удалось подтвердить Telegram. Попробуйте войти ещё раз." });
+  const ticket = crypto.randomBytes(32).toString("hex");
+  try {
+    const result = await pool.query(`UPDATE telegram_auth_sessions SET telegram_user_hash=$2,ticket=$3,ticket_expires_at=NOW()+INTERVAL '5 minutes' WHERE state_hash=$1 AND expires_at>NOW() AND ticket IS NULL RETURNING state_hash`, [sha(state), sha(user.id), ticket]);
+    if (!result.rowCount) return res.status(410).json({ error: "Сессия авторизации истекла. Начните проверку заново." });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("telegram auth error", error);
+    return res.status(500).json({ error: "Не удалось сохранить подтверждение Telegram" });
+  }
+});
+
+app.get("/api/telegram/status", async (req, res) => {
+  const state = String(req.query.state || "");
+  if (!/^[a-f0-9]{64}$/.test(state)) return res.status(400).json({ error: "Некорректная сессия" });
+  try {
+    const result = await pool.query("SELECT ticket,ticket_expires_at FROM telegram_auth_sessions WHERE state_hash=$1 AND expires_at>NOW() AND consumed_at IS NULL", [sha(state)]);
+    if (!result.rowCount || !result.rows[0].ticket || new Date(result.rows[0].ticket_expires_at) <= new Date()) return res.json({ authenticated: false });
+    return res.json({ authenticated: true, ticket: result.rows[0].ticket });
+  } catch (error) {
+    console.error("telegram status error", error);
+    return res.status(500).json({ error: "Не удалось проверить Telegram" });
+  }
+});
+
+
 app.post("/api/activate", async (req, res) => {
   const code = String(req.body?.code || "").trim().toLowerCase();
   const installationId = String(req.body?.installationId || "").trim();
-
-  if (
-    !/^[a-z0-9_-]{4,80}$/.test(code) ||
-    !/^[0-9a-f-]{20,80}$/i.test(installationId)
-  ) {
-    return res.status(400).json({
-      error: "Проверьте промокод и идентификатор установки"
-    });
+  const ticket = String(req.body?.telegramTicket || "").trim();
+  if (!/^[a-z0-9_-]{4,80}$/.test(code) || !/^[0-9a-f-]{20,80}$/i.test(installationId) || !/^[a-f0-9]{64}$/.test(ticket)) {
+    return res.status(400).json({ error: "Подтвердите Telegram и проверьте промокод" });
   }
-
   const client = await pool.connect();
-
   try {
     await client.query("BEGIN");
+    const ticketResult = await client.query("SELECT state_hash,telegram_user_hash FROM telegram_auth_sessions WHERE ticket=$1 AND ticket_expires_at>NOW() AND consumed_at IS NULL FOR UPDATE", [ticket]);
+    if (!ticketResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(401).json({ error: "Подтверждение Telegram истекло. Войдите через Telegram ещё раз." });
+    }
+    const telegramUserHash = ticketResult.rows[0].telegram_user_hash;
     const installationHash = sha(installationId);
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtext($1))",
-      [installationHash]
-    );
-
-    const existing = await client.query(
-      "SELECT expires_at, revoked FROM licenses WHERE installation_hash = $1 FOR UPDATE",
-      [installationHash]
-    );
-
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [installationHash]);
+    const existing = await client.query("SELECT expires_at,revoked FROM licenses WHERE installation_hash=$1 FOR UPDATE", [installationHash]);
     if (existing.rowCount) {
       const row = existing.rows[0];
-
       if (row.revoked || new Date(row.expires_at) <= new Date()) {
         await client.query("ROLLBACK");
-        return res.status(403).json({
-          error: "Срок доступа истёк. Обратитесь в поддержку"
-        });
+        return res.status(403).json({ error: "Срок доступа истёк. Обратитесь в поддержку" });
       }
-
+      await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
       await client.query("COMMIT");
-      const remainingSeconds = Math.max(
-        60,
-        Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000)
-      );
-
-      return res.json({
-        token: jwt.sign(
-          { sub: installationHash },
-          JWT_SECRET,
-          { expiresIn: remainingSeconds }
-        ),
-        expiresAt: row.expires_at
-      });
+      const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+      return res.json({ token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }), expiresAt: row.expires_at });
     }
-
-    const promo = await client.query(
-      "SELECT duration_hours FROM promo_codes WHERE code_hash = $1 AND enabled = TRUE FOR SHARE",
-      [sha(code)]
-    );
-
+    const promo = await client.query("SELECT duration_hours FROM promo_codes WHERE code_hash=$1 AND enabled=TRUE FOR SHARE", [sha(code)]);
     if (!promo.rowCount) {
       await client.query("ROLLBACK");
-      return res.status(400).json({
-        error: "Промокод не найден или отключён"
-      });
+      return res.status(400).json({ error: "Промокод не найден или отключён" });
     }
-
+    if (Number(promo.rows[0].duration_hours) <= 24) {
+      const redeemed = await client.query("INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING promo_code_hash", [sha(code), telegramUserHash]);
+      if (!redeemed.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Этот суточный промокод уже использован вашим Telegram-аккаунтом." });
+      }
+    }
     const activatedAt = new Date();
-    const expiresAt = new Date(
-      activatedAt.getTime() + Number(promo.rows[0].duration_hours) * 3_600_000
-    );
-
-    await client.query(
-      `INSERT INTO licenses
-       (installation_hash, promo_code_hash, activated_at, expires_at)
-       VALUES($1, $2, $3, $4)`,
-      [installationHash, sha(code), activatedAt, expiresAt]
-    );
-
+    const expiresAt = new Date(activatedAt.getTime() + Number(promo.rows[0].duration_hours) * 3600000);
+    await client.query("INSERT INTO licenses(installation_hash,promo_code_hash,activated_at,expires_at) VALUES($1,$2,$3,$4)", [installationHash, sha(code), activatedAt, expiresAt]);
+    await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
     await client.query("COMMIT");
-
-    const token = jwt.sign(
-      { sub: installationHash },
-      JWT_SECRET,
-      { expiresIn: Math.max(60, Math.floor((expiresAt - activatedAt) / 1000)) }
-    );
-
+    const token = jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: Math.max(60, Math.floor((expiresAt - activatedAt) / 1000)) });
     return res.json({ token, expiresAt: expiresAt.toISOString() });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("activation error", error);
-    return res.status(500).json({
-      error: "Не удалось активировать лицензию"
-    });
+    return res.status(500).json({ error: "Не удалось активировать лицензию" });
   } finally {
     client.release();
   }
