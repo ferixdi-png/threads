@@ -41,7 +41,6 @@ licenseForm.addEventListener("submit", async event => {
     state.textContent = "Доступ успешно активирован";
     document.getElementById("licenseCode").value = "";
     await refreshLicense();
-refreshAutomationStatus();
   } catch (error) {
     state.textContent = error.message;
   } finally {
@@ -150,7 +149,28 @@ scanButton.addEventListener("click", async () => {
             await navigator.clipboard.writeText(result.comment);
             copy.textContent = "СКОПИРОВАНО";
           });
-          actions.append(copy);
+          const publish = document.createElement("button");
+          publish.className = "secondary";
+          publish.textContent = "ОПУБЛИКОВАТЬ";
+          publish.addEventListener("click", async () => {
+            publish.disabled = true;
+            publish.textContent = "ОТПРАВКА...";
+            try {
+              const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+              const sent = await chrome.tabs.sendMessage(activeTab.id, {
+                type: "FERIXDI_PUBLISH_REPLY",
+                post,
+                comment: result.comment
+              });
+              if (!sent?.success) throw new Error(sent?.error || "Не удалось подтвердить публикацию");
+              publish.textContent = "ОПУБЛИКОВАНО";
+            } catch (error) {
+              publish.disabled = false;
+              publish.textContent = "ОПУБЛИКОВАТЬ";
+              output.textContent = error.message;
+            }
+          });
+          actions.append(copy, publish);
         } catch (error) {
           output.textContent = error.message;
           output.hidden = false;
@@ -179,3 +199,4 @@ scanButton.addEventListener("click", async () => {
 });
 
 refreshLicense();
+refreshAutomationStatus();
