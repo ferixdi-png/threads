@@ -85,7 +85,7 @@ async function initDb() {
 
 const auth = async (req, res, next) => {
   try {
-    const token = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
       "SELECT expires_at, revoked FROM licenses WHERE installation_hash = $1",
@@ -244,9 +244,9 @@ app.post("/api/generate", auth, async (req, res) => {
         instructions:
           BASE_INSTRUCTIONS +
           (customPrompt
-            ? `\\n\\nДополнительные требования пользователя:\\n${customPrompt}`
+            ? `\n\nДополнительные требования пользователя:\n${customPrompt}`
             : ""),
-        input: `Оцени публикацию Threads и подготовь комментарий:\\n\\n${postText}`
+        input: `Оцени публикацию Threads и подготовь комментарий:\n\n${postText}`
       }),
       signal: AbortSignal.timeout(90_000)
     });
@@ -280,8 +280,8 @@ app.post("/api/generate", auth, async (req, res) => {
       .trim();
 
     raw = raw
-      .replace(/^\`\`\`(?:json)?\\s*/i, "")
-      .replace(/\\s*\`\`\`$/, "");
+      .replace(/^\`\`\`(?:json)?\s*/i, "")
+      .replace(/\s*\`\`\`$/, "");
 
     let parsed;
 
@@ -298,7 +298,7 @@ app.post("/api/generate", auth, async (req, res) => {
 
     const category = String(parsed.category || "skip").toLowerCase();
     const comment = String(parsed.comment || "")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
 
     if (!["expert", "humor", "advice", "skip"].includes(category)) {
@@ -309,7 +309,7 @@ app.post("/api/generate", auth, async (req, res) => {
       throw new Error("Комментарий пустой или превышает 500 символов");
     }
 
-    if (/(https?:\\/\\/|www\\.|@[\\w.]+)/i.test(comment)) {
+    if (/(https?:\/\/|www\.|@[\w.]+)/i.test(comment)) {
       throw new Error("AI вернул ссылку или упоминание, ответ отклонён");
     }
 
