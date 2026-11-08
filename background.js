@@ -94,11 +94,11 @@ async function scheduleAutomation() {
   await chrome.alarms.create(AUTOMATION_ALARM, {
     delayInMinutes: seconds / 60
   });
-  await writeAutomationLog("Пауза: " + formatPause(seconds) + ". Сейчас действует интервал из настроек, следующий цикл начнётся автоматически.");
+  await writeAutomationLog("Пауза перед следующей проверкой: " + formatPause(seconds) + ". Продолжим автоматически.");
 }
 
 async function reloadThreadsTab(tabId) {
-  await writeAutomationLog("Обновляем вкладку Threads перед началом цикла");
+  await writeAutomationLog("Обновляем ленту Threads перед проверкой…");
   await new Promise((resolve, reject) => {
     let settled = false;
     const finish = (error) => {
@@ -123,13 +123,13 @@ async function reloadThreadsTab(tabId) {
 }
 
 async function runCycleInActiveThreadsTab() {
-  await writeAutomationLog("Проверяем активную вкладку Threads");
+  await writeAutomationLog("Проверяем, открыта ли вкладка Threads…");
   const state = await chrome.storage.local.get(["automationRunning", "cycleInProgress", "cycleStartedAt"]);
   if (!state.automationRunning) return { success: false, stopped: true };
   if (state.cycleInProgress) {
     const age = Date.now() - Number(state.cycleStartedAt || 0);
     if (age < 30 * 60 * 1000) {
-      await writeAutomationLog("Предыдущий цикл ещё выполняется — не перезагружаем Threads и пропускаем этот интервал");
+      await writeAutomationLog("Предыдущая проверка ещё не закончилась. Не мешаем ей — дождёмся следующего запуска.");
       return { success: true, busy: true };
     }
     await writeAutomationLog("Обнаружен зависший статус цикла старше 30 минут. Сбрасываем его и восстанавливаем работу.", "error");
@@ -269,14 +269,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
         throw new Error("Откройте Threads в активной вкладке браузера.");
       }
-      await writeAutomationLog("Нажата кнопка «ЗАПУСТИТЬ». Проверяем доступ и начинаем первый цикл");
+      await writeAutomationLog("Запуск. Проверяем доступ и подключение к Threads…");
       await chrome.storage.local.set({
         automationRunning: true,
         automationState: "running"
       });
       try {
         const cycle = await runCycleInActiveThreadsTab();
-        await writeAutomationLog("Первый цикл запущен: " + JSON.stringify(cycle));
+        await writeAutomationLog("Первая проверка началась.");
         return { success: true, state: "running", cycle };
       } catch (error) {
         // Ошибка первого подключения/цикла не должна выключать автоматизацию.
