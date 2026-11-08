@@ -329,13 +329,21 @@
       if (!existingText) {
         field.click();
         field.focus();
-        const inserted = document.execCommand("insertText", false, replyText);
-        // execCommand("insertText") сам генерирует нативное событие input.
-        // Повторная ручная отправка InputEvent может заставить редактор Threads
-        // повторно применить тот же текст, поэтому не дублируем событие.
-        // Некоторые версии Threads отображают ввод в textContent раньше innerText,
-        // поэтому проверяем оба DOM-представления, не ослабляя проверку точного совпадения.
-        await wait(150);
+        // Не используем execCommand: в текущем редакторе Threads он приводит
+        // к двойному добавлению текста. Заменяем содержимое редактора одним узлом,
+        // затем отправляем ровно одно событие input для синхронизации состояния UI.
+        const range = document.createRange();
+        range.selectNodeContents(field);
+        range.deleteContents();
+        const textNode = document.createTextNode(replyText);
+        range.insertNode(textNode);
+        const inserted = true;
+        field.dispatchEvent(new InputEvent("input", {
+          bubbles: true,
+          inputType: "insertText",
+          data: replyText
+        }));
+        await wait(250);
         let actualText = readEditorText();
         if (actualText !== expectedReply) {
           const inner = normalize(field.innerText);
