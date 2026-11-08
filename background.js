@@ -53,6 +53,14 @@ async function postJson(path, body, token) {
 
 const AUTOMATION_ALARM = "ferixdi-threads-automation";
 
+async function writeAutomationLog(message, level = "info") {
+  const entry = { at: new Date().toISOString(), message: String(message || ""), level };
+  const saved = await chrome.storage.local.get({ automationLogs: [] });
+  const logs = [...(saved.automationLogs || []), entry].slice(-150);
+  await chrome.storage.local.set({ automationLogs: logs });
+  try { await chrome.runtime.sendMessage({ type: "FERIXDI_LOG_UPDATE", entry }); } catch {}
+}
+
 async function scheduleAutomation() {
   const settings = await chrome.storage.local.get({ intervalMin: 30, automationRunning: false });
   if (!settings.automationRunning) {
@@ -65,6 +73,7 @@ async function scheduleAutomation() {
 }
 
 async function runCycleInActiveThreadsTab() {
+  await writeAutomationLog("Проверяем активную вкладку Threads");
   const state = await chrome.storage.local.get("automationRunning");
   if (!state.automationRunning) return { success: false, stopped: true };
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -72,14 +81,18 @@ async function runCycleInActiveThreadsTab() {
     throw new Error("Откройте Threads в активной вкладке браузера и нажмите «Запустить» ещё раз.");
   }
   try {
+    await writeAutomationLog("Подключаем скрипт автоматизации к вкладке");
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
     const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
+    await writeAutomationLog("Вкладка вернула результат цикла: " + JSON.stringify(result));
     if (!result?.success && !result?.busy && !result?.stopped) {
       throw new Error(result?.error || "Не удалось выполнить цикл автоматизации.");
     }
     console.info("FERIXDI: цикл завершён", result);
     return result;
   } catch (error) {
+    await writeAutomationLog("ОШИБКА запуска цикла: " + String(error?.message || error), "error");
     console.warn("FERIXDI: не удалось выполнить цикл в Threads", error);
     throw error;
   }
@@ -112,6 +125,11 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
+    if (message?.type === "FERIXDI_AUTOMATION_LOG") {
+      await writeAutomationLog(message.message, message.level || "info");
+      return { success: true };
+    }
+
     if (message?.type === "FERIXDI_GET_LICENSE") {
       const data = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt"]);
       const active = Boolean(
@@ -156,6 +174,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
         throw new Error("Откройте Threads в активной вкладке браузера.");
       }
+      await writeAutomationLog("Нажата кнопка «ЗАПУСТИТЬ». Проверяем доступ и начинаем первый цикл");
       await chrome.storage.local.set({
         automationRunning: true,
         automationState: "running"
@@ -163,6 +182,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await scheduleAutomation();
       try {
         const cycle = await runCycleInActiveThreadsTab();
+        await writeAutomationLog("Первый цикл завершён: " + JSON.stringify(cycle));
         return { success: true, state: "running", cycle };
       } catch (error) {
         await chrome.storage.local.set({
@@ -170,6 +190,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           automationState: "stopped"
         });
         await chrome.alarms.clear(AUTOMATION_ALARM);
+        await writeAutomationLog("Автоматизация остановлена из-за ошибки: " + String(error?.message || error), "error");
         throw error;
       }
     }
