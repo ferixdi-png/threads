@@ -18,7 +18,7 @@ services:
       - key: KIE_API_KEY
         sync: false
       - key: PROMO_CODES_JSON
-        value: '{"ferixditest":1,"ferixdiuse30":30}
+        value: '{"ferixditest":1,"ferixdiuse30":30}'
 
 databases:
   - name: ferixdi-threads-db
