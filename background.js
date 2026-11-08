@@ -25,8 +25,74 @@ const DEFAULTS = {
   selfPromoRules: "",
   accountVoice: "",
   accountAvoid: "",
+  prompt: "",
+  accountLinks: "",
+  profileType: "service",
+  accountMainGoal: "clients",
+  responseTone: "natural",
+  responseLength: 300,
+  useCapsWord: false,
+  useEmoji: false,
+  useExclamation: false,
+  useQuestionEnding: false,
+  useFirstPerson: false,
+  useInformalAddress: false,
+  useShortSentences: false,
+  useLineBreaks: false,
+  useLightHumor: false,
+  useProfessionalTerms: false,
+  useSoftCTA: false,
+  allowSelfPromotion: false,
+  avoidComplimentOpeners: true,
+  avoidCliches: true,
+  varyOpenings: true,
+  avoidHashtags: true
+};
+
+const LOCKED_CUSTOMER_SETTINGS = {
+  commentsPerCycle: 2,
+  intervalMin: 30,
+  minimumTextLength: 35,
+  minimumInteractions: 5,
+  skipRepliesInsideThreads: true,
+  skipPostsWithMedia: true,
+  stopWords: "",
+  seoWords: "",
+  accountNiche: "",
+  accountActivity: "",
+  accountAudience: "",
+  accountOffer: "",
+  accountTopics: "",
+  selfPromoRules: "",
+  accountVoice: "",
+  accountAvoid: "",
+  accountLinks: "",
+  profileType: "service",
+  accountMainGoal: "clients",
+  responseTone: "natural",
+  responseLength: 300,
+  useCapsWord: false,
+  useEmoji: false,
+  useExclamation: false,
+  useQuestionEnding: false,
+  useFirstPerson: false,
+  useInformalAddress: false,
+  useShortSentences: false,
+  useLineBreaks: false,
+  useLightHumor: false,
+  useProfessionalTerms: false,
+  useSoftCTA: false,
+  allowSelfPromotion: false,
+  avoidComplimentOpeners: true,
+  avoidCliches: true,
+  varyOpenings: true,
+  avoidHashtags: true,
   prompt: ""
 };
+
+async function enforceCustomerSettings() {
+  await chrome.storage.local.set(LOCKED_CUSTOMER_SETTINGS);
+}
 
 async function getInstallationId() {
   const saved = await chrome.storage.local.get("installationId");
@@ -123,6 +189,7 @@ async function reloadThreadsTab(tabId) {
 }
 
 async function runCycleInActiveThreadsTab() {
+  await enforceCustomerSettings();
   await writeAutomationLog("Проверяем, открыта ли вкладка Threads…");
   const state = await chrome.storage.local.get(["automationRunning", "cycleInProgress", "cycleStartedAt"]);
   if (!state.automationRunning) return { success: false, stopped: true };
@@ -192,8 +259,9 @@ chrome.alarms.onAlarm.addListener(async alarm => {
   }
 });
 
-chrome.runtime.onStartup.addListener(() => {
-  scheduleAutomation().catch(error => console.warn("FERIXDI schedule:", error));
+chrome.runtime.onStartup.addListener(async () => {
+  await enforceCustomerSettings();
+  await scheduleAutomation().catch(error => console.warn("FERIXDI schedule:", error));
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -203,6 +271,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     if (current[key] === undefined) missing[key] = value;
   }
   if (Object.keys(missing).length) await chrome.storage.local.set(missing);
+  await enforceCustomerSettings();
   await getInstallationId();
   const state = await chrome.storage.local.get({ automationRunning: false });
   if (state.automationRunning) await scheduleAutomation();
@@ -319,157 +388,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_GENERATE") {
-      const profileKeys = [
-        "accountNiche", "accountActivity", "accountAudience", "accountOffer",
-        "accountTopics", "selfPromoRules", "accountVoice", "accountAvoid",
-        "profileType", "accountMainGoal", "responseTone", "responseLength",
-        "useCapsWord", "useEmoji", "useExclamation", "useQuestionEnding",
-        "useFirstPerson", "useInformalAddress", "useShortSentences", "useLineBreaks",
-        "useLightHumor", "useProfessionalTerms", "useSoftCTA", "allowSelfPromotion",
-        "avoidComplimentOpeners", "avoidCliches", "varyOpenings", "avoidHashtags"
-      ];
-      const saved = await chrome.storage.local.get(["licenseToken", "prompt", "accountLinks", ...profileKeys]);
+      const saved = await chrome.storage.local.get(["licenseToken"]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
-
-      const profileLabels = {
-        accountNiche: "Сфера и ниша",
-        accountActivity: "Чем занимается владелец аккаунта",
-        accountAudience: "Целевая аудитория",
-        accountOffer: "Продукт или услуга",
-        accountTopics: "Темы реальной компетенции",
-        selfPromoRules: "Когда и как уместно рассказывать о владельце аккаунта",
-        accountVoice: "Голос и манера аккаунта",
-        accountAvoid: "Что запрещено говорить от имени владельца",
-        profileType: "Тип продукта или деятельности",
-        accountMainGoal: "Главная цель аккаунта",
-        responseTone: "Выбранный стиль ответа",
-        responseLength: "Максимальная длина — "
-      };
-      const profileLines = profileKeys
-        .map(key => {
-          const raw = String(saved[key] || "").trim().slice(0, 700);
-          if (!raw) return "";
-          if (key === "responseLength") return "Максимальная длина — " + Math.max(180, Math.min(450, Number(raw) || 300)) + " символов";
-          const valueMap = {
-            profileType: {
-              service: "услуги или работа специалиста",
-              expert: "экспертность, консультации или обучение",
-              product: "физический товар или бренд",
-              digital: "цифровой продукт, сервис или приложение",
-              local: "локальный бизнес или точка продаж",
-              creator: "блог, медиа или личный бренд",
-              agency: "агентство или команда",
-              other: "другая деятельность"
-            },
-            accountMainGoal: {
-              clients: "находить потенциальных клиентов",
-              consultations: "получать заявки на консультации",
-              sales: "продавать продукт или услугу",
-              community: "развивать сообщество и узнаваемость",
-              traffic: "переводить людей на сайт или площадку",
-              reputation: "показывать экспертность и укреплять доверие",
-              none: "участвовать в обсуждениях без прямой цели продвижения"
-            },
-            responseTone: {
-              natural: "естественный разговорный",
-              expert: "экспертный, уверенный и по делу",
-              friendly: "дружелюбный и тёплый",
-              bold: "смелый, уверенный, с лёгкой дерзостью",
-              humor: "с юмором и иронией, когда уместно"
-            },
-          };
-          const value = valueMap[key]?.[raw] || raw;
-          return profileLabels[key] + ": " + value;
-        })
-        .filter(Boolean);
-
-      const checkboxRules = [
-        ["useCapsWord", "Выделяй максимум одно смысловое слово ЗАГЛАВНЫМИ буквами, если это естественно."],
-        ["useEmoji", "Можно использовать не больше одного уместного эмодзи; не вставляй его механически."],
-        ["useExclamation", "Допускается один восклицательный знак, если эмоция действительно этого требует; никогда не используй несколько подряд."],
-        ["useQuestionEnding", "Иногда заверши ответ коротким вопросом, только если он естественно продолжает разговор и не выглядит способом искусственно получить реакцию."],
-        ["useFirstPerson", "Можно использовать первое лицо для мнения или позиции, но никогда не выдумывай личный опыт, действия, клиентов или результаты."],
-        ["useInformalAddress", "Обращайся к автору на «ты», если это уместно в контексте и не звучит фамильярно."],
-        ["useShortSentences", "Предпочитай короткие, ясные предложения и избегай перегруженных конструкций."],
-        ["useLineBreaks", "В длинном комментарии можно разделить разные мысли переносом строки; короткий комментарий оставляй одним абзацем."],
-        ["useLightHumor", "Добавляй лёгкий доброжелательный юмор только если он подходит теме; не шути о боли, кризисе или серьёзных проблемах автора."],
-        ["useProfessionalTerms", "Используй точные профессиональные термины из ниши владельца, если аудитория их поймёт; не перегружай ответ жаргоном."],
-        ["useSoftCTA", "Можно предложить один ненавязчивый следующий шаг только при прямой связи с вопросом автора; не добавляй шаблонные призывы написать или подписаться."],
-        ["allowSelfPromotion", "Самопрезентация разрешена только при точном совпадении с условиями владельца из поля правил самопрезентации. Если поле пустое или ситуация не подходит — не рекламируй владельца."],
-        ["avoidComplimentOpeners", "Не начинай комментарий с комплимента, похвалы или пустого согласия; сразу переходи к содержательной мысли."],
-        ["avoidCliches", "Исключай шаблонные фразы и канцелярские обороты; формулируй конкретно и естественно."],
-        ["varyOpenings", "Меняй структуру и первые слова комментариев; не повторяй один и тот же шаблон в соседних ответах."],
-        ["avoidHashtags", "Не добавляй хештеги."]
-      ];
-      const checkboxDefaults = {
-        useCapsWord: "Не выделяй слова капсом.",
-        useEmoji: "Не используй эмодзи.",
-        useExclamation: "Не используй восклицательные знаки без необходимости.",
-        useQuestionEnding: "Не заканчивай комментарий вопросом ради вовлечения.",
-        useFirstPerson: "Не используй первое лицо без необходимости; никогда не изображай личный опыт.",
-        useInformalAddress: "Не обращайся на «ты»; используй нейтральную или вежливую форму.",
-        useShortSentences: "Не требуется специально укорачивать предложения; сохраняй естественный ритм.",
-        useLineBreaks: "Оставляй комментарий одним абзацем.",
-        useLightHumor: "Не добавляй шутки специально; учитывай только выбранный стиль ответа.",
-        useProfessionalTerms: "Предпочитай понятный язык без профессионального жаргона.",
-        useSoftCTA: "Не добавляй призывы к действию или предложения написать.",
-        allowSelfPromotion: "Самопрезентация ЗАПРЕЩЕНА, даже если ниже заполнены правила самопрезентации. Не упоминай продукт, услугу или владельца ради рекламы.",
-        avoidComplimentOpeners: "Можно использовать уместную похвалу, но не пустые комплименты.",
-        avoidCliches: "Не вводи дополнительный запрет на привычные разговорные обороты; всё равно избегай искусственных и неуместных штампов.",
-        varyOpenings: "Не нужно специально варьировать первые слова; выбирай начало по смыслу публикации.",
-        avoidHashtags: "Хештеги допустимы, только если действительно полезны для смысла; не добавляй их автоматически."
-      };
-      const checkboxContext = "НАСТРОЙКИ СТИЛЯ (каждый пункт отражает текущее состояние переключателя):\n" +
-        checkboxRules.map(([key, rule]) => "- " + (saved[key] ? rule : checkboxDefaults[key])).join("\n") +
-        "\nЭти параметры управляют оформлением. Они не отменяют точность, релевантность, запрет на выдуманный опыт и правила безопасности.";
-
-      const profileContext = profileLines.length
-        ? [
-            "ПЕРСОНАЛЬНЫЙ ПРОФИЛЬ И НАСТРОЙКИ ВЛАДЕЛЬЦА",
-            "Заполненные сведения описывают именно владельца этого аккаунта. Используй их как факты, не додумывай отсутствующее.",
-            "Тип деятельности и главная цель помогают выбрать уместный контекст, но не превращают каждый комментарий в рекламу.",
-            "Если профиль заполнен, адаптируй выбор тем, примеры, тон и самопрезентацию к нему, а не к абстрактному среднему пользователю.",
-            "Конкретные настройки профиля и параметры конструктора имеют приоритет над общими примерами и пожеланиями стандартного промпта. Не нарушай точность, не выдумывай факты и не игнорируй запреты владельца.",
-            "Самопрезентация разрешена только при соответствии указанным владельцем условиям. Сначала полезный ответ, затем короткое упоминание по делу.",
-            ...profileLines
-          ].join("\n").slice(0, 4200)
-        : "Персональный профиль не заполнен. Не придумывай профессию, услуги, аудиторию, опыт или результаты владельца.";
-
-      const socialLinks = String(saved.accountLinks || "")
-        .split(/\r?\n/)
-        .map(line => {
-          const parts = line.split("|").map(part => part.trim());
-          if (parts.length < 3) return null;
-          const [name, rawUrl] = parts;
-          const condition = parts.slice(2).join(" | ");
-          try {
-            const parsed = new URL(rawUrl);
-            if (parsed.protocol !== "https:" || !name || !condition || rawUrl.length > 300) return null;
-            return { name: name.slice(0, 60), url: rawUrl, condition: condition.slice(0, 300) };
-          } catch {
-            return null;
-          }
-        })
-        .filter(Boolean)
-        .slice(0, 10);
-
-      const linkInstructions = socialLinks.length
-        ? "ССЫЛКИ, КОТОРЫЕ ВЛАДЕЛЕЦ РАЗРЕШИЛ ИСПОЛЬЗОВАТЬ:\n" +
-          socialLinks.map(link => "- " + link.name + ": " + link.url + " | добавлять только если: " + link.condition).join("\n") +
-          "\nИспользуй только точный URL из этого списка. Условие каждой ссылки проверяй отдельно по смыслу публикации. Если условие не подходит или ссылка выглядит рекламой не к месту — не добавляй её. Не сокращай URL и не заменяй его другим."
-        : "Владелец не указал разрешённые ссылки. Не добавляй URL, ссылки или адреса соцсетей.";
-
-      const customPrompt = [
-        String(saved.prompt || ""),
-        profileContext,
-        checkboxContext,
-        linkInstructions
-      ].join("\n\n").slice(0, 10000);
-
       const data = await postJson("/api/generate", {
         postText: String(message.postText || ""),
-        customPrompt,
-        socialLinks
+        clientMode: "protected"
       }, saved.licenseToken);
       return { success: true, ...data };
     }
