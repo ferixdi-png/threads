@@ -41,6 +41,7 @@ licenseForm.addEventListener("submit", async event => {
     state.textContent = "Доступ успешно активирован";
     document.getElementById("licenseCode").value = "";
     await refreshLicense();
+refreshAutomationStatus();
   } catch (error) {
     state.textContent = error.message;
   } finally {
@@ -52,6 +53,42 @@ licenseForm.addEventListener("submit", async event => {
 document.getElementById("settings").addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
 });
+
+async function refreshAutomationStatus() {
+  const node = document.getElementById("automationState");
+  try {
+    const result = await send({ type: "FERIXDI_AUTOMATION_STATUS" });
+    node.textContent = result.state === "running"
+      ? "Автоматизация активна · работа идёт в открытой вкладке Threads"
+      : result.state === "paused" ? "Автоматизация на паузе" : "Автоматизация остановлена";
+  } catch {
+    node.textContent = "Не удалось получить статус автоматизации";
+  }
+}
+
+async function automationAction(type, button, label) {
+  const buttons = ["startAutomation", "pauseAutomation", "stopAutomation"]
+    .map(id => document.getElementById(id));
+  buttons.forEach(item => item.disabled = true);
+  state.textContent = label;
+  try {
+    const result = await send({ type });
+    if (!result?.success) throw new Error(result?.error || "Не удалось изменить состояние");
+    state.textContent = label;
+    await refreshAutomationStatus();
+  } catch (error) {
+    state.textContent = error.message;
+  } finally {
+    buttons.forEach(item => item.disabled = false);
+  }
+}
+
+document.getElementById("startAutomation").addEventListener("click", event =>
+  automationAction("FERIXDI_AUTOMATION_START", event.currentTarget, "Запускаем автоматизацию..."));
+document.getElementById("pauseAutomation").addEventListener("click", event =>
+  automationAction("FERIXDI_AUTOMATION_PAUSE", event.currentTarget, "Ставим на паузу..."));
+document.getElementById("stopAutomation").addEventListener("click", event =>
+  automationAction("FERIXDI_AUTOMATION_STOP", event.currentTarget, "Останавливаем..."));
 
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
