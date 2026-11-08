@@ -71,15 +71,30 @@ async function writeAutomationLog(message, level = "info") {
   try { await chrome.runtime.sendMessage({ type: "FERIXDI_LOG_UPDATE", entry }); } catch {}
 }
 
+function formatPause(seconds) {
+  const total = Math.max(30, Math.round(Number(seconds) || 30));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const parts = [];
+  if (hours) parts.push(hours + " ч");
+  if (minutes) parts.push(minutes + " мин");
+  if (secs || !parts.length) parts.push(secs + " сек");
+  return parts.join(" ");
+}
+
 async function scheduleAutomation() {
   const settings = await chrome.storage.local.get({ intervalMin: 30, automationRunning: false });
   if (!settings.automationRunning) {
     await chrome.alarms.clear(AUTOMATION_ALARM);
     return;
   }
+  const seconds = Math.max(30, Number(settings.intervalMin) || 30);
+  await chrome.alarms.clear(AUTOMATION_ALARM);
   await chrome.alarms.create(AUTOMATION_ALARM, {
-    periodInMinutes: Math.max(0.5, Number(settings.intervalMin || 30) / 60)
+    delayInMinutes: seconds / 60
   });
+  await writeAutomationLog("Пауза: " + formatPause(seconds) + ". Сейчас действует интервал из настроек, следующий цикл начнётся автоматически.");
 }
 
 async function reloadThreadsTab(tabId) {
@@ -198,6 +213,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return { success: true };
     }
 
+    if (message?.type === "FERIXDI_OPEN_THREADS") {
+      const tab = await chrome.tabs.create({ url: "https://www.threads.com/" });
+      return { success: true, tabId: tab.id };
+    }
+
+    if (message?.type === "FERIXDI_CYCLE_FINISHED") {
+      await scheduleAutomation();
+      return { success: true };
+    }
+
     if (message?.type === "FERIXDI_GET_LICENSE") {
       const data = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt"]);
       const active = Boolean(
@@ -247,7 +272,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         automationRunning: true,
         automationState: "running"
       });
-      await scheduleAutomation();
       try {
         const cycle = await runCycleInActiveThreadsTab();
         await writeAutomationLog("Первый цикл запущен: " + JSON.stringify(cycle));
@@ -281,6 +305,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === "FERIXDI_AUTOMATION_STATUS") {
       const state = await chrome.storage.local.get(["automationRunning", "automationState"]);
       return { success: true, state: state.automationState || "stopped", running: Boolean(state.automationRunning) };
+    }
+
+    if (message?.type === "FERIXDI_EXPAND_SEO") {
+      const saved = await chrome.storage.local.get(["licenseToken"]);
+      if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
+      const seed = String(message.seed || "").trim().slice(0, 1500);
+      if (!seed) throw new Error("Введите хотя бы одно основное SEO-слово");
+      const data = await postJson("/api/seo-expand", { seed }, saved.licenseToken);
+      return { success: true, words: data.words || [] };
     }
 
     if (message?.type === "FERIXDI_GENERATE") {
