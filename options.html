@@ -23,6 +23,14 @@ button{background:#C41F48;color:#fff;border:0;border-radius:8px;padding:13px 22p
 button:hover{background:#a8193c}
 .switch{display:flex;align-items:center;gap:10px}
 .switch input{width:auto}
+.choice-heading{margin:20px 0 10px;color:#fff;font-weight:bold}
+.choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0 14px}
+.choice{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px;background:#0b0e10;border:1px solid #292d30;border-radius:8px;cursor:pointer}
+.choice input{width:auto;margin:2px 0 0;accent-color:#C41F48;flex:0 0 auto}
+.choice span{display:block}
+.choice b{display:block;color:#eee;font-size:13px;margin-bottom:5px}
+.choice small{display:block;line-height:1.4}
+@media(max-width:550px){.choice-grid{grid-template-columns:1fr}}
 #status{display:block;margin-top:14px;color:#6CA9D4}
 small{color:#888}
 @media(max-width:550px){.grid{grid-template-columns:1fr}main{padding:15px}}
@@ -77,19 +85,54 @@ small{color:#888}
 <option value="300">Средний — до 300 символов</option>
 <option value="450">Развёрнутый — до 450 символов</option>
 </select>
-<label for="responseEmoji">Эмодзи</label>
-<select id="responseEmoji">
-<option value="natural">Только если подходят по смыслу</option>
-<option value="none">Не использовать</option>
-<option value="one">Не больше одного</option>
-<option value="two">Не больше двух</option>
-</select>
-<small>Если меняете параметры здесь, AI будет учитывать их при каждом ответе. Не нужно вручную переписывать промпт ради длины или стиля.</small>
+<div class="choice-heading">Дополнительные правила — включайте только то, что вам подходит</div>
+<div class="choice-grid">
+<label class="choice"><input id="useCapsWord" type="checkbox"><span><b>Выделять одно слово КАПСОМ</b><small>Только одно уместное слово, не целые предложения.</small></span></label>
+<label class="choice"><input id="useEmoji" type="checkbox"><span><b>Разрешить эмодзи</b><small>Не больше одного и только по смыслу.</small></span></label>
+<label class="choice"><input id="useExclamation" type="checkbox"><span><b>Использовать восклицания</b><small>Редко, без нескольких знаков подряд.</small></span></label>
+<label class="choice"><input id="useQuestionEnding" type="checkbox"><span><b>Иногда завершать вопросом</b><small>Только если вопрос естественно продолжает диалог.</small></span></label>
+<label class="choice"><input id="useFirstPerson" type="checkbox"><span><b>Писать от первого лица</b><small>«Я считаю», «по моему мнению» — без выдуманного личного опыта.</small></span></label>
+<label class="choice"><input id="useInformalAddress" type="checkbox"><span><b>Обращаться на «ты»</b><small>Если это подходит тону и контексту автора.</small></span></label>
+<label class="choice"><input id="useShortSentences" type="checkbox"><span><b>Короткие предложения</b><small>Простой ритм, без длинных сложных конструкций.</small></span></label>
+<label class="choice"><input id="useLineBreaks" type="checkbox"><span><b>Разбивать длинный ответ на абзацы</b><small>Не добавлять переносы в короткие комментарии.</small></span></label>
+<label class="choice"><input id="useLightHumor" type="checkbox"><span><b>Добавлять лёгкий юмор</b><small>Без сарказма и шуток не к месту.</small></span></label>
+<label class="choice"><input id="useProfessionalTerms" type="checkbox"><span><b>Использовать профессиональные термины</b><small>Только из вашей сферы и понятные аудитории.</small></span></label>
+<label class="choice"><input id="useSoftCTA" type="checkbox"><span><b>Мягко предлагать следующий шаг</b><small>Например, обсудить задачу — только если это уместно.</small></span></label>
+<label class="choice"><input id="allowSelfPromotion" type="checkbox"><span><b>Разрешить самопрезентацию</b><small>Только по вашим условиям ниже, без навязчивой рекламы.</small></span></label>
+<label class="choice"><input id="avoidComplimentOpeners" type="checkbox" checked><span><b>Не начинать с комплиментов</b><small>Сразу переходить к мысли по теме.</small></span></label>
+<label class="choice"><input id="avoidCliches" type="checkbox" checked><span><b>Исключать шаблонные фразы</b><small>Без «полностью согласен», «отличный пост» и подобных заготовок.</small></span></label>
+<label class="choice"><input id="varyOpenings" type="checkbox" checked><span><b>Чередовать начала ответов</b><small>Не повторять одинаковые первые фразы.</small></span></label>
+<label class="choice"><input id="avoidHashtags" type="checkbox" checked><span><b>Не добавлять хештеги</b><small>Оставлять комментарии обычным текстом.</small></span></label>
+</div>
+<small>Выключенная галочка означает, что правило не навязывается. Точность, уместность и запрет на выдуманные факты действуют всегда.</small>
 </section>
 
 <section>
-<h2>О вашем аккаунте — контекст для AI</h2>
-<small>Расскажите AI о себе и своей работе. Эти сведения помогут писать ответы в контексте вашей ниши. Заполняйте только известные факты. Можно начать с первых четырёх полей, остальные оставить пустыми.</small>
+<h2>Профиль аккаунта — что вы продвигаете</h2>
+<small>Заполните профиль один раз. Он подсказывает AI, кто вы, для кого работаете и в каких обсуждениях ваш опыт действительно полезен. Не нужно писать рекламный текст — достаточно конкретных фактов.</small>
+<label for="profileType">Что вы продвигаете?</label>
+<select id="profileType">
+<option value="service">Услуги или работа специалиста</option>
+<option value="expert">Экспертность, консультации или обучение</option>
+<option value="product">Физический товар или бренд</option>
+<option value="digital">Цифровой продукт, сервис или приложение</option>
+<option value="local">Локальный бизнес или точка продаж</option>
+<option value="creator">Блог, медиа или личный бренд</option>
+<option value="agency">Агентство или команда</option>
+<option value="other">Другое</option>
+</select>
+<small>Подсказка: выберите ближайший вариант. Например, если продаёте настройку рекламы — «Услуги»; если продаёте курс — «Экспертность и обучение»; если у вас приложение — «Цифровой продукт».</small>
+<label for="accountMainGoal">Какой результат вам важнее?</label>
+<select id="accountMainGoal">
+<option value="clients">Находить потенциальных клиентов</option>
+<option value="consultations">Получать заявки на консультации</option>
+<option value="sales">Продавать продукт или услугу</option>
+<option value="community">Развивать сообщество и узнаваемость</option>
+<option value="traffic">Переводить людей на сайт или площадку</option>
+<option value="reputation">Показывать экспертность и укреплять доверие</option>
+<option value="none">Пока просто участвовать в обсуждениях</option>
+</select>
+<small>Выберите одну главную цель. AI будет учитывать её, но не станет превращать каждый комментарий в продажу.</small>
 
 <label for="accountNiche">1. Ваша сфера и ниша</label>
 <small>Для чего: задаёт основную тематику вашего аккаунта и помогает AI понимать, какие публикации относятся к вашей сфере. Укажите конкретную специализацию, рынок и географию, если она важна. Когда заполнять: всегда, если хотите получать комментарии именно по своей теме. Пример: не просто «бизнес», а «бухгалтерское сопровождение малого бизнеса в России».</small>
