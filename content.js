@@ -470,8 +470,30 @@
             continue;
           }
 
-          automationLog("Комментарий подготовлен. Пытаемся опубликовать ответ автору " + post.author);
-          const publishedResult = await publishReply(post, generated.comment);
+          let replyText = String(generated.comment || "").replace(/\s+/g, " ").trim();
+
+          // Защита на стороне расширения: убираем точное повторение комментария.
+          if (replyText.length % 2 === 0) {
+            const half = replyText.length / 2;
+            if (replyText.slice(0, half) === replyText.slice(half)) {
+              replyText = replyText.slice(0, half).trim();
+              automationLog("Обнаружен повтор комментария целиком — дубль удалён");
+            }
+          }
+
+          // Финальная проверка лимита Threads перед открытием редактора.
+          if (replyText.length > 500) {
+            const shortened = replyText.slice(0, 500);
+            const lastSpace = shortened.lastIndexOf(" ");
+            replyText = shortened.slice(0, lastSpace >= 400 ? lastSpace : 500).trim();
+            automationLog("Комментарий сокращён до лимита Threads: 500 символов");
+          }
+          if (!replyText || replyText.length > 500) {
+            throw new Error("Ответ превышает лимит Threads или пустой. Отправка отменена.");
+          }
+
+          automationLog("Комментарий подготовлен: " + replyText.length + "/500 символов. Пытаемся опубликовать ответ автору " + post.author);
+          const publishedResult = await publishReply(post, replyText);
           if (publishedResult.confirmed) {
             published.add(post.key);
             sent++;
