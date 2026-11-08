@@ -17,6 +17,7 @@ button:disabled{opacity:.5;cursor:wait}
 #licenseForm button{white-space:nowrap}
 #state{margin:14px 0;color:#6CA9D4;line-height:1.45}
 #startHint{margin:10px 0;padding:10px 11px;border:1px solid #343a3e;border-radius:7px;background:#111416;color:#d6d6d6;font-size:12px;line-height:1.5}
+#openThreads{width:100%;margin-top:8px;background:#252a2e}
 #results{max-height:430px;overflow:auto}
 .post{padding:12px 0;border-top:1px solid #292d30}
 .author{font-weight:bold;margin-bottom:6px}
@@ -53,7 +54,8 @@ button:disabled{opacity:.5;cursor:wait}
 <div class="top-actions">
   <button id="settings" class="secondary" style="width:100%">НАСТРОЙКИ</button>
 </div>
-<div id="startHint">Перед запуском откройте Threads и вручную выберите вкладку <b>«Для вас»</b>. Расширение работает только в этой ленте.</div>
+<div id="startHint"><b>Первый запуск:</b><br>1. Нажмите «ПЕРЕЙТИ В THREADS».<br>2. Войдите в свой аккаунт Threads, если ещё не авторизованы.<br>3. Откройте вкладку <b>«Для вас»</b> и оставьте её активной.<br>4. Вернитесь к расширению и нажмите «ЗАПУСТИТЬ».<br><small>Расширение использует вашу авторизованную сессию Threads в браузере. Пароль и cookies никуда не отправляются.</small></div>
+<button id="openThreads" class="secondary" type="button">ПЕРЕЙТИ В THREADS</button>
 <div class="automation-actions">
   <button id="startAutomation">ЗАПУСТИТЬ</button>
   <button id="stopAutomation" class="secondary">СТОП</button>
