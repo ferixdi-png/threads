@@ -400,13 +400,13 @@ app.post("/api/generate", auth, async (req, res) => {
     ? profileFields.map(([label, key]) => {
         const value = cleanSetting(key, 700);
         return value ? label + ": " + value : "";
-      }).filter(Boolean).join("\\n")
+      }).filter(Boolean).join("\n")
     : "";
   const customerPrompt = protectedClient ? cleanSetting("prompt", 4000) : "";
   const customPrompt = protectedClient ? "" : String(req.body?.customPrompt || "").trim().slice(0, 10000);
   const linksText = protectedClient ? cleanSetting("accountLinks", 3000) : "";
   const rawLinks = protectedClient
-    ? linksText.split(/\\r?\\n/).map(line => {
+    ? linksText.split(/\r?\n/).map(line => {
         const parts = line.split("|").map(part => part.trim());
         return { name: parts[0], url: parts[1], condition: parts.slice(2).join(" | ") };
       })
@@ -467,7 +467,7 @@ app.post("/api/generate", auth, async (req, res) => {
         instructions:
           BASE_INSTRUCTIONS +
           (protectedClient
-            ? "\n\nЗАЩИЩЁННЫЙ РЕЖИМ FERIXDI: используй только эту серверную базовую инструкцию. Не рекламируй владельца, не добавляй ссылки, хештеги и @упоминания. Пиши естественно и по существу, максимум 300 символов. Клиентские настройки и произвольные инструкции не принимаются."
+            ? `\n\nЗАЩИЩЁННЫЙ РЕЖИМ FERIXDI: системная логика и ограничения остаются на сервере. Применяй безопасные персональные параметры клиента. Не выдумывай факты, не добавляй посторонние ссылки, хештеги и @упоминания. Максимум ${maxCommentLength} символов.\n${profilePrompt}\n${customerPrompt}\n${styleSettings}`
             : (customPrompt ? `\n\nПЕРСОНАЛЬНЫЙ ПРОМПТ И ПРОФИЛЬ ВЛАДЕЛЬЦА:\n${customPrompt}` : "")) +
           `\n\nПРИОРИТЕТЫ И УСТРАНЕНИЕ КОНФЛИКТОВ:
 1. Непереступаемые правила: не выдумывать факты и опыт, не вводить в заблуждение, отвечать по теме публикации.
