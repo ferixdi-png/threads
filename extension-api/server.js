@@ -387,33 +387,65 @@ app.post("/api/seo-expand", auth, async (req, res) => {
 app.post("/api/generate", auth, async (req, res) => {
   const postText = String(req.body?.postText || "").trim().slice(0, 5000);
   const protectedClient = req.body?.clientMode === "protected";
-  // В защищённой клиентской сборке инструкции формируются только на сервере.
-  // Клиент не может передать собственный промпт или разрешённые ссылки.
+  const customerSettings = protectedClient && req.body?.customerSettings && typeof req.body.customerSettings === "object"
+    ? req.body.customerSettings : {};
+  const cleanSetting = (key, limit = 500) => String(customerSettings[key] || "").trim().slice(0, limit);
+  const profileFields = [
+    ["Ниша", "accountNiche"], ["Деятельность", "accountActivity"],
+    ["Целевая аудитория", "accountAudience"], ["Предложение", "accountOffer"],
+    ["Темы и компетенции", "accountTopics"], ["Правила самопрезентации", "selfPromoRules"],
+    ["Голос аккаунта", "accountVoice"], ["Чего избегать", "accountAvoid"]
+  ];
+  const profilePrompt = protectedClient
+    ? profileFields.map(([label, key]) => {
+        const value = cleanSetting(key, 700);
+        return value ? label + ": " + value : "";
+      }).filter(Boolean).join("\\n")
+    : "";
+  const customerPrompt = protectedClient ? cleanSetting("prompt", 4000) : "";
   const customPrompt = protectedClient ? "" : String(req.body?.customPrompt || "").trim().slice(0, 10000);
-  const socialLinks = (protectedClient ? [] : (Array.isArray(req.body?.socialLinks) ? req.body.socialLinks : []))
-    .slice(0, 10)
-    .map(item => {
-      const name = String(item?.name || "").trim().slice(0, 60);
-      const url = String(item?.url || "").trim().slice(0, 300);
-      const condition = String(item?.condition || "").trim().slice(0, 300);
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol !== "https:" || !name || !condition) return null;
-        return { name, url, condition };
-      } catch { return null; }
-    })
-    .filter(Boolean);
+  const linksText = protectedClient ? cleanSetting("accountLinks", 3000) : "";
+  const rawLinks = protectedClient
+    ? linksText.split(/\\r?\\n/).map(line => {
+        const parts = line.split("|").map(part => part.trim());
+        return { name: parts[0], url: parts[1], condition: parts.slice(2).join(" | ") };
+      })
+    : (Array.isArray(req.body?.socialLinks) ? req.body.socialLinks : []);
+  const socialLinks = rawLinks.slice(0, 10).map(item => {
+    const name = String(item?.name || "").trim().slice(0, 60);
+    const url = String(item?.url || "").trim().slice(0, 300);
+    const condition = String(item?.condition || "").trim().slice(0, 300);
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:" || !name || !condition) return null;
+      return { name, url, condition };
+    } catch { return null; }
+  }).filter(Boolean);
   const allowedUrls = new Set(socialLinks.map(item => item.url));
-  const prefersShort = /коротк|кратк|лаконич|без\s+воды/i.test(customPrompt);
-  const declaredLength = customPrompt.match(/максимальная длина\s*[—:-]\s*(\d+)\s*символ/i);
-  // Базовый Natural Threads Style ограничен 300 символами.
-  // Пользователь может изменить лимит в своём промпте, но серверный предел — 500.
-  const requestedLength = declaredLength ? Number(declaredLength[1]) : (prefersShort ? 180 : 300);
-  const maxCommentLength = protectedClient
-    ? 300
-    : Number.isFinite(requestedLength)
-      ? Math.max(1, Math.min(500, requestedLength))
-      : 300;
+  const tone = protectedClient
+    ? (["natural", "expert", "friendly", "humor", "formal"].includes(customerSettings.responseTone) ? customerSettings.responseTone : "natural")
+    : "natural";
+  const requestedLength = protectedClient
+    ? Number(customerSettings.responseLength || 300)
+    : 300;
+  const maxCommentLength = Number.isFinite(requestedLength)
+    ? Math.max(50, Math.min(500, requestedLength))
+    : 300;
+  const styleSettings = protectedClient ? [
+    "Тон ответа: " + tone,
+    "Эмодзи: " + (customerSettings.useEmoji ? "можно, только если уместно" : "не использовать"),
+    "CAPS-слово: " + (customerSettings.useCapsWord ? "допускается редко и уместно" : "не использовать"),
+    "Восклицания: " + (customerSettings.useExclamation ? "допускаются умеренно" : "не использовать"),
+    "Вопрос в конце: " + (customerSettings.useQuestionEnding ? "допускается, если естественно" : "не задавать вопрос ради вовлечения"),
+    "Первое лицо: " + (customerSettings.useFirstPerson ? "можно" : "не использовать без необходимости"),
+    "Неформальное обращение: " + (customerSettings.useInformalAddress ? "можно" : "нейтральное обращение"),
+    "Короткие предложения: " + (customerSettings.useShortSentences ? "предпочтительны" : "естественная длина"),
+    "Лёгкий юмор: " + (customerSettings.useLightHumor ? "можно по ситуации" : "не использовать"),
+    "Профессиональные термины: " + (customerSettings.useProfessionalTerms ? "можно по теме" : "простая лексика"),
+    "Мягкий CTA: " + (customerSettings.useSoftCTA ? "разрешён только при явной уместности" : "не добавлять"),
+    "Самопрезентация: " + (customerSettings.allowSelfPromotion ? "разрешена только при соответствии правилам владельца и контексту" : "запрещена")
+  ].join("\\n") : "";
+
 
   if (postText.length < 10) {
     return res.status(400).json({
