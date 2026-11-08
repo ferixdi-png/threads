@@ -57,10 +57,28 @@
     // Короткие аббревиатуры вроде AI и ИИ ищем как отдельные слова,
     // иначе "ai" ошибочно совпадает с daily, said, paid и другими словами.
     if ([...keyword].length <= 3) {
+      const escaped = keyword.replace(/[.*+?^$()|[\]\\]/g, "\\    if ([...keyword].length <= 3) {
       const escaped = keyword.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
       return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
     }
     return source.includes(keyword);
+");
+      return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
+    }
+
+    if (source.includes(keyword)) return true;
+
+    // Учитываем обычные русские словоформы: «генерация/генерации»,
+    // «нейросети/нейросетей», чтобы ключ не зависел от падежа.
+    if (/^[а-яё]+$/i.test(keyword)) {
+      const endings = ["иями", "ями", "ами", "ией", "иях", "ого", "ему", "ому", "ыми", "ими",
+        "ая", "яя", "ое", "ее", "ые", "ие", "ый", "ий", "ой", "ам", "ям", "ах", "ях",
+        "ов", "ев", "ей", "ию", "ью", "ия", "ии", "ья", "а", "я", "ы", "и", "е", "у", "ю", "ь"];
+      const ending = endings.find(item => keyword.endsWith(item) && keyword.length - item.length >= 4);
+      const stem = ending ? keyword.slice(0, -ending.length) : keyword;
+      return stem.length >= 4 && source.includes(stem);
+    }
+    return false;
   }
 
   function parseCount(value) {
