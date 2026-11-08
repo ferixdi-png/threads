@@ -24,6 +24,10 @@ const fields = Object.keys(DEFAULTS);
 async function loadSettings() {
   const saved = await chrome.storage.local.get(DEFAULTS);
 
+  // Фото и видео не передаются AI, поэтому фильтр нельзя отключить.
+  saved.skipPostsWithMedia = true;
+  await chrome.storage.local.set({ skipPostsWithMedia: true });
+
   // Устанавливаем базовый FERIXDI Natural Threads Style только при пустом промпте.
   // Уже сохранённые пользовательские настройки никогда не перезаписываем.
   if (!String(saved.prompt || "").trim()) {
@@ -36,7 +40,7 @@ async function loadSettings() {
     if (!element) continue;
 
     if (element.type === "checkbox") {
-      element.checked = Boolean(saved[key]);
+      element.checked = key === "skipPostsWithMedia" ? true : Boolean(saved[key]);
     } else {
       element.value = saved[key] ?? DEFAULTS[key];
     }
@@ -87,6 +91,8 @@ async function saveSettings() {
     return showStatus("Минимум взаимодействий должен быть от 0 до 100000000", true);
   }
 
+  // Принудительно сохраняем обязательный фильтр медиа.
+  settings.skipPostsWithMedia = true;
   await chrome.storage.local.set(settings);
   showStatus("Настройки сохранены");
 }
