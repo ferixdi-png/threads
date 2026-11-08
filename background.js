@@ -26,6 +26,13 @@ async function getInstallationId() {
   return installationId;
 }
 
+async function getJson(path) {
+  const response = await fetch(API_BASE_URL + path);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ("Ошибка сервера: " + response.status));
+  return data;
+}
+
 async function postJson(path, body, token) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -119,11 +126,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return { success: true, active, expiresAt: data.licenseExpiresAt || null };
     }
 
+    if (message?.type === "FERIXDI_TELEGRAM_START") {
+      const data = await postJson("/api/telegram/start", {});
+      await chrome.storage.local.set({ telegramAuthState: data.state });
+      await chrome.tabs.create({ url: data.loginUrl });
+      return { success: true };
+    }
+
     if (message?.type === "FERIXDI_ACTIVATE") {
       const code = String(message.code || "").trim();
       if (!code) throw new Error("Введите промокод");
+      const savedAuth = await chrome.storage.local.get("telegramAuthState");
+      if (!savedAuth.telegramAuthState) throw new Error("Сначала нажмите «Войти через Telegram».");
+      const authStatus = await getJson("/api/telegram/status?state=" + encodeURIComponent(savedAuth.telegramAuthState));
+      if (!authStatus.authenticated || !authStatus.ticket) throw new Error("Сначала подтвердите Telegram на открывшейся странице, затем вернитесь сюда.");
       const installationId = await getInstallationId();
-      const data = await postJson("/api/activate", { code, installationId });
+      const data = await postJson("/api/activate", { code, installationId, telegramTicket: authStatus.ticket });
+      await chrome.storage.local.remove("telegramAuthState");
       await chrome.storage.local.set({
         licenseToken: data.token,
         licenseExpiresAt: data.expiresAt
