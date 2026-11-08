@@ -381,7 +381,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         .map(line => {
           const parts = line.split("|").map(part => part.trim());
           if (parts.length < 3) return null;
-          const [name, rawUrl, condition] = parts;
+          const [name, rawUrl] = parts;
+          const condition = parts.slice(2).join(" | ");
           try {
             const parsed = new URL(rawUrl);
             if (parsed.protocol !== "https:" || !name || !condition || rawUrl.length > 300) return null;
