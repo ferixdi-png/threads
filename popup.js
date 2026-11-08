@@ -4,6 +4,32 @@ const scanButton = document.getElementById("scan");
 const licenseStatus = document.getElementById("licenseStatus");
 const licenseForm = document.getElementById("licenseForm");
 const activateButton = document.getElementById("activate");
+const logList = document.getElementById("logList");
+
+function renderLog(entry) {
+  if (!logList || !entry) return;
+  const item = document.createElement("div");
+  item.className = "log-entry " + (entry.level || "info");
+  const time = new Date(entry.at || Date.now()).toLocaleTimeString("ru-RU");
+  item.textContent = time + " · " + entry.message;
+  logList.prepend(item);
+  while (logList.children.length > 100) logList.lastElementChild.remove();
+}
+
+async function loadAutomationLogs() {
+  const saved = await chrome.storage.local.get({ automationLogs: [] });
+  logList.replaceChildren();
+  for (const entry of (saved.automationLogs || []).slice(-100)) renderLog(entry);
+}
+
+chrome.runtime.onMessage.addListener(message => {
+  if (message?.type === "FERIXDI_LOG_UPDATE") renderLog(message.entry);
+});
+
+document.getElementById("clearLogs").addEventListener("click", async () => {
+  await chrome.storage.local.set({ automationLogs: [] });
+  logList.replaceChildren();
+});
 
 function send(message) {
   return chrome.runtime.sendMessage(message);
@@ -221,5 +247,6 @@ scanButton.addEventListener("click", async () => {
   }
 });
 
+loadAutomationLogs();
 refreshLicense();
 refreshAutomationStatus();
