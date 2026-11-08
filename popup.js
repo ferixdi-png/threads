@@ -30,6 +30,22 @@ async function refreshLicense() {
   }
 }
 
+document.getElementById("telegramLogin").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = "ОТКРЫВАЕМ TELEGRAM...";
+  try {
+    const result = await send({ type: "FERIXDI_TELEGRAM_START" });
+    if (!result?.success) throw new Error(result?.error || "Не удалось открыть Telegram");
+    state.textContent = "Войдите в Telegram на открывшейся странице, затем вернитесь в расширение и активируйте промокод.";
+  } catch (error) {
+    state.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "ВОЙТИ ЧЕРЕЗ TELEGRAM";
+  }
+});
+
 licenseForm.addEventListener("submit", async event => {
   event.preventDefault();
   activateButton.disabled = true;
