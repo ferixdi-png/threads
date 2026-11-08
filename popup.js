@@ -91,7 +91,12 @@ async function automationAction(type, button, label) {
   try {
     const result = await send({ type });
     if (!result?.success) throw new Error(result?.error || "Не удалось изменить состояние");
-    state.textContent = label;
+    if (type === "FERIXDI_AUTOMATION_START" && result.cycle) {
+      const cycle = result.cycle;
+      state.textContent = `Запуск выполнен · найдено: ${cycle.found ?? 0} · опубликовано: ${cycle.sent ?? 0} · пропущено: ${cycle.skipped ?? 0} · ошибок: ${cycle.errors ?? 0}`;
+    } else {
+      state.textContent = label;
+    }
     await refreshAutomationStatus();
   } catch (error) {
     state.textContent = error.message;
