@@ -290,7 +290,7 @@
 
     // Если редактор ещё не открыт, открываем ответ именно из целевой карточки.
     if (inlineCandidates.length === 0) {
-      const replyActions = [...existingCard.querySelectorAll(
+      const replyCandidates = [...existingCard.querySelectorAll(
         'button, [role="button"], [tabindex="0"], [data-testid]'
       )].filter(element => {
         const style = getComputedStyle(element);
@@ -313,10 +313,11 @@
 
         return /reply|ответ/i.test(label) &&
           !/repost|репост|перевод|translate/i.test(label);
-      }).filter(element => {
+      });
+      const replyActions = replyCandidates.filter(element => {
         // Не выбираем вложенный элемент, если его родитель уже является
         // таким же найденным действием ответа.
-        return !replyActions.some(other => other !== element && other.contains(element));
+        return !replyCandidates.some(other => other !== element && other.contains(element));
       });
 
       if (replyActions.length !== 1) {
