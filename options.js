@@ -67,8 +67,8 @@ async function loadSettings() {
     saved.prompt = String(saved.prompt)
       .replace("Не добавляй ссылки, URL, домены, Telegram-адреса и @упоминания.", "Не добавляй посторонние ссылки; персональные ссылки используй только по условиям владельца.")
       .replace("не содержит ссылок и упоминаний,", "не содержит посторонних ссылок и упоминаний,")
-      .replace(/В каждом непустом комментарии должно быть ровно одно смысловое слово, полностью написанное заглавными буквами, и ровно два разных уместных эмодзи\\.[^\\n]*/g, "Используй количество эмодзи и длину, выбранные в конструкторе ответов; не добавляй CAPS и эмодзи механически.")
-      .replace(/содержит ровно одно CAPS-слово и два разных эмодзи[^.]*\\./g, "соответствует параметрам конструктора ответов.")
+      .replace(/В каждом непустом комментарии должно быть ровно одно смысловое слово, полностью написанное заглавными буквами, и ровно два разных уместных эмодзи\.[^\n]*/g, "Используй количество эмодзи и длину, выбранные в конструкторе ответов; не добавляй CAPS и эмодзи механически.")
+      .replace(/содержит ровно одно CAPS-слово и два разных эмодзи[^.]*\./g, "соответствует параметрам конструктора ответов.")
       .replace(/ровно одно CAPS-слово и два разных эмодзи[^,]*,/g, "выбранные параметры длины и эмодзи,");
     await chrome.storage.local.set({ prompt: saved.prompt });
   }
@@ -134,6 +134,27 @@ async function saveSettings() {
   if (!Number.isInteger(settings.minimumInteractions) ||
       settings.minimumInteractions < 0 || settings.minimumInteractions > 100000000) {
     return showStatus("Минимум взаимодействий должен быть от 0 до 100000000", true);
+  }
+
+  // Проверяем ссылки: каждая строка должна содержать название, HTTPS-адрес и условие использования.
+  const linkLines = String(settings.accountLinks || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (linkLines.length > 10) {
+    return showStatus("Можно указать не более 10 ссылок", true);
+  }
+  for (let index = 0; index < linkLines.length; index++) {
+    const parts = linkLines[index].split("|").map(part => part.trim());
+    if (parts.length < 3 || !parts[0] || !parts[2]) {
+      return showStatus("Ссылка, строка " + (index + 1) + ": укажите название | HTTPS-ссылку | когда её можно упоминать", true);
+    }
+    try {
+      const url = new URL(parts[1]);
+      if (url.protocol !== "https:") throw new Error("HTTPS required");
+    } catch {
+      return showStatus("Ссылка, строка " + (index + 1) + ": проверьте адрес, нужна полная HTTPS-ссылка", true);
+    }
+    if (parts[0].length > 60 || parts[1].length > 300 || parts.slice(2).join(" | ").length > 300) {
+      return showStatus("Ссылка, строка " + (index + 1) + ": слишком длинное название, адрес или условие", true);
+    }
   }
 
   // Принудительно сохраняем обязательный фильтр медиа.
