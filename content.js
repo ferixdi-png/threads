@@ -14,6 +14,53 @@
       .filter(Boolean);
   }
 
+  function getForYouTabState() {
+    const normalize = value => String(value || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+    const nodes = [...document.querySelectorAll('[role="tab"], a, button, [role="button"]')];
+    const matches = nodes.map(node => {
+      const label = normalize([
+        node.innerText,
+        node.getAttribute("aria-label"),
+        node.getAttribute("title")
+      ].filter(Boolean).join(" "));
+      if (!/^(для вас|for you)$/.test(label)) return null;
+      const className = typeof node.className === "string" ? node.className : "";
+      const selected =
+        node.getAttribute("aria-selected") === "true" ||
+        node.getAttribute("aria-current") === "page" ||
+        node.getAttribute("aria-pressed") === "true" ||
+        node.getAttribute("data-state") === "active" ||
+        node.getAttribute("data-active") === "true" ||
+        /(^|\\s)(active|selected|current)(\\s|$)/i.test(className);
+      return { selected, role: node.getAttribute("role") || node.tagName.toLowerCase() };
+    }).filter(Boolean);
+    return {
+      found: matches.length > 0,
+      selected: matches.some(item => item.selected),
+      count: matches.length
+    };
+  }
+
+  function matchesSeoTerm(text, term) {
+    const source = String(text || "").normalize("NFKC").toLocaleLowerCase();
+    const keyword = String(term || "").normalize("NFKC").toLocaleLowerCase().trim();
+    if (!keyword) return false;
+
+    // Короткие аббревиатуры вроде AI и ИИ ищем как отдельные слова,
+    // иначе "ai" ошибочно совпадает с daily, said, paid и другими словами.
+    if ([...keyword].length <= 3) {
+      const escaped = keyword.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  function normalizeList(value) {
+    return String(value || "")
+      .split(/[\n,;]+/)
+      .map(x => x.trim().toLocaleLowerCase())
+      .filter(Boolean);
+  }
+");
+      return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
+    }
+    return source.includes(keyword);
+  }
+
   function parseCount(value) {
     if (value == null) return null;
 
@@ -82,6 +129,15 @@
   }
 
   async function scanThreadsFeed() {
+    const forYou = getForYouTabState();
+    if (!forYou.selected) {
+      if (forYou.found) {
+        throw new Error("Для начала работы выберите вкладку Threads «Для вас». Сейчас активна другая вкладка.");
+      }
+      throw new Error("Не удалось проверить выбранную вкладку Threads. Откройте раздел «Для вас» и повторите запуск.");
+    }
+    automationLog("Проверена активная вкладка Threads: «Для вас»");
+
     const settings = await chrome.storage.local.get({
       stopWords: "",
       seoWords: "",
@@ -94,6 +150,14 @@
 
     const stopWords = normalizeList(settings.stopWords);
     const seoWords = normalizeList(settings.seoWords);
+
+    automationLog("Параметры фильтров загружены: SEO=" +
+      (seoWords.length ? seoWords.join(", ") : "выключен") +
+      "; стоп-слов=" + stopWords.length +
+      "; мин. длина=" + Number(settings.minimumTextLength ?? 35) +
+      "; мин. взаимодействий=" + Number(settings.minimumInteractions ?? 5) +
+      "; пропуск ответов=" + Boolean(settings.skipRepliesInsideThreads) +
+      "; пропуск медиа=" + Boolean(settings.skipPostsWithMedia));
 
     // После обновления страницы Threads восстанавливает ленту асинхронно.
     // Не считаем пустой DOM готовой лентой: ждём появления карточек до 30 секунд.
@@ -173,15 +237,16 @@
           continue;
         }
 
-        const folded = text.toLocaleLowerCase();
+        const folded = text.normalize("NFKC").toLocaleLowerCase();
 
-        if (stopWords.some(term => folded.includes(term))) {
+        if (stopWords.some(term => folded.includes(term.normalize("NFKC").toLocaleLowerCase()))) {
           skipped++;
           skipReasons.stopWord++;
           continue;
         }
 
-        if (seoWords.length && !seoWords.some(term => folded.includes(term))) {
+        const matchedSeoTerm = seoWords.find(term => matchesSeoTerm(folded, term)) || "";
+        if (seoWords.length && !matchedSeoTerm) {
           skipped++;
           skipReasons.seoMismatch++;
           continue;
@@ -235,6 +300,7 @@
           author: author || "Автор не определён",
           text: text.slice(0, 3000),
           url,
+          matchedSeoTerm,
           likes: metrics.likes,
           comments: metrics.comments
         });
@@ -249,6 +315,11 @@
     }
 
     automationLog("Причины пропуска карточек: " + JSON.stringify(skipReasons));
+    if (seoWords.length) {
+      const matched = results.map(post => post.matchedSeoTerm).filter(Boolean);
+      automationLog("SEO-совпадения среди отобранных публикаций: " +
+        (matched.length ? matched.join(", ") : "нет"));
+    }
     return {
       success: true,
       totalCards: cards.length,
