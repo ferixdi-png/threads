@@ -57,12 +57,7 @@
     // Короткие аббревиатуры вроде AI и ИИ ищем как отдельные слова,
     // иначе "ai" ошибочно совпадает с daily, said, paid и другими словами.
     if ([...keyword].length <= 3) {
-      const escaped = keyword.replace(/[.*+?^$()|[\]\\]/g, "\\    if ([...keyword].length <= 3) {
       const escaped = keyword.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-      return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
-    }
-    return source.includes(keyword);
-");
       return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(source);
     }
 
