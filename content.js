@@ -455,8 +455,12 @@
       automationLog("Новых публикаций для обработки: " + candidates.length);
       let sent = 0, skipped = 0, errors = 0;
       const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
+      const shortStyle = /коротк|кратк|лаконич|без\\s+воды/i.test(String(settings.prompt || ""));
+      const maxCommentLength = shortStyle ? 180 : 500;
+      const intervalMs = Math.max(30, Number(settings.intervalMin) || 30) * 1000;
 
-      for (const post of candidates) {
+      for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+        const post = candidates[candidateIndex];
         if (sent >= limit) break;
         const state = await chrome.storage.local.get("automationRunning");
         if (!state.automationRunning) break;
@@ -499,27 +503,30 @@
             }
           }
 
-          // Финальная проверка лимита Threads перед открытием редактора.
-          if (replyText.length > 500) {
-            const shortened = replyText.slice(0, 500);
+          // Финальная проверка лимита до открытия редактора. Для короткого стиля — 180 символов.
+          if (replyText.length > maxCommentLength) {
+            const shortened = replyText.slice(0, maxCommentLength);
+            const sentenceEnd = Math.max(shortened.lastIndexOf("!"), shortened.lastIndexOf("?"), shortened.lastIndexOf("."));
             const lastSpace = shortened.lastIndexOf(" ");
-            replyText = shortened.slice(0, lastSpace >= 400 ? lastSpace : 500).trim();
-            automationLog("Комментарий сокращён до лимита Threads: 500 символов");
+            const cutAt = sentenceEnd >= Math.floor(maxCommentLength * 0.55)
+              ? sentenceEnd + 1
+              : lastSpace >= Math.floor(maxCommentLength * 0.55)
+                ? lastSpace
+                : maxCommentLength;
+            replyText = shortened.slice(0, cutAt).trim();
+            automationLog("Комментарий сокращён до лимита стиля: " + maxCommentLength);
           }
-          if (!replyText || replyText.length > 500) {
-            throw new Error("Ответ превышает лимит Threads или пустой. Отправка отменена.");
+          if (!replyText || replyText.length > maxCommentLength) {
+            throw new Error("Ответ превышает установленный лимит " + maxCommentLength + " символов или пустой. Отправка отменена.");
           }
 
-          automationLog("Комментарий подготовлен: " + replyText.length + "/500 символов. Пытаемся опубликовать ответ автору " + post.author);
+          automationLog("Комментарий подготовлен: " + replyText.length + "/" + maxCommentLength + " символов. Пытаемся опубликовать ответ автору " + post.author);
           const publishedResult = await publishReply(post, replyText);
           if (publishedResult.confirmed) {
             published.add(post.key);
             sent++;
             automationLog("Публикация подтверждена: " + post.author, "success");
             await chrome.storage.local.set({ publishedHistory: [...published].slice(-1000) });
-          }
-          if (sent < limit) {
-            await new Promise(resolve => setTimeout(resolve, Math.max(30, Number(settings.intervalMin) || 30) * 1000));
           }
         } catch (error) {
           errors++;
@@ -531,6 +538,19 @@
           }
           automationLog("Ошибка при обработке " + (post.author || "публикации") + ": " + message, "error");
           console.warn("FERIXDI automation:", message);
+        } finally {
+          // Интервал выдерживается после каждой попытки, включая ошибку или пропуск.
+          // Ожидание дробится на части, чтобы кнопка остановки срабатывала сразу.
+          if (sent < limit && candidateIndex < candidates.length - 1) {
+            let remaining = intervalMs;
+            while (remaining > 0) {
+              const runState = await chrome.storage.local.get("automationRunning");
+              if (!runState.automationRunning) break;
+              const slice = Math.min(500, remaining);
+              await new Promise(resolve => setTimeout(resolve, slice));
+              remaining -= slice;
+            }
+          }
         }
       }
       const summary = { success: true, found: scan.found, sent, skipped, errors };
