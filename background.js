@@ -49,51 +49,6 @@ const DEFAULTS = {
   avoidHashtags: true
 };
 
-const LOCKED_CUSTOMER_SETTINGS = {
-  commentsPerCycle: 2,
-  intervalMin: 30,
-  minimumTextLength: 35,
-  minimumInteractions: 5,
-  skipRepliesInsideThreads: true,
-  skipPostsWithMedia: true,
-  stopWords: "",
-  seoWords: "",
-  accountNiche: "",
-  accountActivity: "",
-  accountAudience: "",
-  accountOffer: "",
-  accountTopics: "",
-  selfPromoRules: "",
-  accountVoice: "",
-  accountAvoid: "",
-  accountLinks: "",
-  profileType: "service",
-  accountMainGoal: "clients",
-  responseTone: "natural",
-  responseLength: 300,
-  useCapsWord: false,
-  useEmoji: false,
-  useExclamation: false,
-  useQuestionEnding: false,
-  useFirstPerson: false,
-  useInformalAddress: false,
-  useShortSentences: false,
-  useLineBreaks: false,
-  useLightHumor: false,
-  useProfessionalTerms: false,
-  useSoftCTA: false,
-  allowSelfPromotion: false,
-  avoidComplimentOpeners: true,
-  avoidCliches: true,
-  varyOpenings: true,
-  avoidHashtags: true,
-  prompt: ""
-};
-
-async function enforceCustomerSettings() {
-  await chrome.storage.local.set(LOCKED_CUSTOMER_SETTINGS);
-}
-
 async function getInstallationId() {
   const saved = await chrome.storage.local.get("installationId");
   if (saved.installationId) return saved.installationId;
@@ -189,7 +144,6 @@ async function reloadThreadsTab(tabId) {
 }
 
 async function runCycleInActiveThreadsTab() {
-  await enforceCustomerSettings();
   await writeAutomationLog("Проверяем, открыта ли вкладка Threads…");
   const state = await chrome.storage.local.get(["automationRunning", "cycleInProgress", "cycleStartedAt"]);
   if (!state.automationRunning) return { success: false, stopped: true };
@@ -260,7 +214,6 @@ chrome.alarms.onAlarm.addListener(async alarm => {
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  await enforceCustomerSettings();
   await scheduleAutomation().catch(error => console.warn("FERIXDI schedule:", error));
 });
 
@@ -271,7 +224,6 @@ chrome.runtime.onInstalled.addListener(async () => {
     if (current[key] === undefined) missing[key] = value;
   }
   if (Object.keys(missing).length) await chrome.storage.local.set(missing);
-  await enforceCustomerSettings();
   await getInstallationId();
   const state = await chrome.storage.local.get({ automationRunning: false });
   if (state.automationRunning) await scheduleAutomation();
@@ -379,7 +331,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_EXPAND_SEO") {
-      const saved = await chrome.storage.local.get(["licenseToken"]);
+      const saved = await chrome.storage.local.get(["licenseToken", ...Object.keys(DEFAULTS)]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
       const seed = String(message.seed || "").trim().slice(0, 1500);
       if (!seed) throw new Error("Введите хотя бы одно основное SEO-слово");
@@ -392,7 +344,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
       const data = await postJson("/api/generate", {
         postText: String(message.postText || ""),
-        clientMode: "protected"
+        clientMode: "protected",
+        customerSettings: Object.fromEntries(Object.keys(DEFAULTS).filter(key => key !== "enabled").map(key => [key, saved[key] ?? DEFAULTS[key]]))
       }, saved.licenseToken);
       return { success: true, ...data };
     }
