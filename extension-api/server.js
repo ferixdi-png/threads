@@ -295,7 +295,13 @@ app.post("/api/generate", auth, async (req, res) => {
   const postText = String(req.body?.postText || "").trim().slice(0, 5000);
   const customPrompt = String(req.body?.customPrompt || "").trim().slice(0, 8000);
   const prefersShort = /коротк|кратк|лаконич|без\s+воды/i.test(customPrompt);
-  const maxCommentLength = prefersShort ? 180 : 500;
+  const declaredLength = customPrompt.match(/максимальная длина\s*[—:-]\s*(\d+)\s*символ/i);
+  // Базовый Natural Threads Style ограничен 300 символами.
+  // Пользователь может изменить лимит в своём промпте, но серверный предел — 500.
+  const requestedLength = declaredLength ? Number(declaredLength[1]) : (prefersShort ? 180 : 300);
+  const maxCommentLength = Number.isFinite(requestedLength)
+    ? Math.max(1, Math.min(500, requestedLength))
+    : 300;
 
   if (postText.length < 10) {
     return res.status(400).json({
