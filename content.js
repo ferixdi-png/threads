@@ -289,7 +289,7 @@
           button.getAttribute("aria-label"),
           button.getAttribute("title"),
           button.innerText
-        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim();
+        ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
         return /^(reply|ответить|ответ)$/i.test(label);
       });
 
