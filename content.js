@@ -149,7 +149,13 @@
       if (forYou.found) {
         throw new Error("Для начала работы выберите вкладку Threads «Для вас». Сейчас активна другая вкладка.");
       }
-      throw new Error("Не удалось проверить выбранную вкладку Threads. Откройте раздел «Для вас» и повторите запуск.");
+      const pageText = String(document.body?.innerText || "").toLocaleLowerCase();
+      const loginPage = /\/login|\/accounts\/login/i.test(location.pathname) ||
+        /log in to threads|войдите в threads|войти в threads|войти в аккаунт/i.test(pageText);
+      if (loginPage) {
+        throw new Error("Сначала авторизуйтесь в своём аккаунте Threads в этой вкладке, затем откройте «Для вас» и запустите расширение.");
+      }
+      throw new Error("Не удалось проверить выбранную вкладку Threads. Убедитесь, что вы авторизованы, откройте «Для вас» и повторите запуск.");
     }
     automationLog("Проверена активная вкладка Threads: «Для вас»");
 
@@ -719,6 +725,9 @@
         console.warn("FERIXDI: не удалось сбросить статус рабочего цикла", error);
       }
       globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
+      try {
+        chrome.runtime.sendMessage({ type: "FERIXDI_CYCLE_FINISHED" });
+      } catch {}
     }
   }
 
