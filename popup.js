@@ -1,6 +1,5 @@
 const state = document.getElementById("state");
 const results = document.getElementById("results");
-const scanButton = document.getElementById("scan");
 const licenseStatus = document.getElementById("licenseStatus");
 const licenseForm = document.getElementById("licenseForm");
 const activateButton = document.getElementById("activate");
@@ -110,7 +109,7 @@ async function refreshAutomationStatus() {
 }
 
 async function automationAction(type, button, label) {
-  const buttons = ["startAutomation", "pauseAutomation", "stopAutomation"]
+  const buttons = ["startAutomation", "stopAutomation"]
     .map(id => document.getElementById(id));
   buttons.forEach(item => item.disabled = true);
   state.textContent = label;
@@ -133,119 +132,8 @@ async function automationAction(type, button, label) {
 
 document.getElementById("startAutomation").addEventListener("click", event =>
   automationAction("FERIXDI_AUTOMATION_START", event.currentTarget, "Запускаем автоматизацию..."));
-document.getElementById("pauseAutomation").addEventListener("click", event =>
-  automationAction("FERIXDI_AUTOMATION_PAUSE", event.currentTarget, "Ставим на паузу..."));
 document.getElementById("stopAutomation").addEventListener("click", event =>
   automationAction("FERIXDI_AUTOMATION_STOP", event.currentTarget, "Останавливаем..."));
-
-scanButton.addEventListener("click", async () => {
-  scanButton.disabled = true;
-  state.textContent = "Подключаемся к Threads...";
-  results.replaceChildren();
-
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
-      throw new Error("Откройте Threads в активной вкладке");
-    }
-
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-    const response = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_SCAN_FEED" });
-    if (!response?.success) throw new Error(response?.error || "Не удалось прочитать ленту");
-
-    state.textContent = `Карточек: ${response.totalCards} · Найдено: ${response.found} · Пропущено: ${response.skipped}`;
-
-    for (const post of response.posts.slice(0, 20)) {
-      const card = document.createElement("div");
-      card.className = "post";
-
-      const author = document.createElement("div");
-      author.className = "author";
-      author.textContent = post.author;
-
-      const text = document.createElement("div");
-      text.className = "post-text";
-      text.textContent = post.text;
-
-      const link = document.createElement("a");
-      link.href = post.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "Открыть публикацию";
-
-      const generate = document.createElement("button");
-      generate.textContent = "СГЕНЕРИРОВАТЬ КОММЕНТАРИЙ";
-      generate.style.marginTop = "9px";
-      generate.addEventListener("click", async () => {
-        generate.disabled = true;
-        generate.textContent = "ГЕНЕРАЦИЯ...";
-        output.textContent = "";
-        try {
-          const result = await send({ type: "FERIXDI_GENERATE", postText: post.text });
-          if (!result?.success) throw new Error(result?.error || "Не удалось создать комментарий");
-          if (result.category === "skip" || !result.comment) {
-            output.textContent = "Эту публикацию AI рекомендует пропустить.";
-            output.hidden = false;
-            return;
-          }
-          output.textContent = result.comment;
-          output.hidden = false;
-          actions.replaceChildren();
-          const copy = document.createElement("button");
-          copy.className = "secondary";
-          copy.textContent = "КОПИРОВАТЬ";
-          copy.addEventListener("click", async () => {
-            await navigator.clipboard.writeText(result.comment);
-            copy.textContent = "СКОПИРОВАНО";
-          });
-          const publish = document.createElement("button");
-          publish.className = "secondary";
-          publish.textContent = "ОПУБЛИКОВАТЬ";
-          publish.addEventListener("click", async () => {
-            publish.disabled = true;
-            publish.textContent = "ОТПРАВКА...";
-            try {
-              const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-              const sent = await chrome.tabs.sendMessage(activeTab.id, {
-                type: "FERIXDI_PUBLISH_REPLY",
-                post,
-                comment: result.comment
-              });
-              if (!sent?.success) throw new Error(sent?.error || "Не удалось подтвердить публикацию");
-              publish.textContent = "ОПУБЛИКОВАНО";
-            } catch (error) {
-              publish.disabled = false;
-              publish.textContent = "ОПУБЛИКОВАТЬ";
-              output.textContent = error.message;
-            }
-          });
-          actions.append(copy, publish);
-        } catch (error) {
-          output.textContent = error.message;
-          output.hidden = false;
-        } finally {
-          generate.disabled = false;
-          generate.textContent = "СГЕНЕРИРОВАТЬ КОММЕНТАРИЙ";
-        }
-      });
-
-      const output = document.createElement("div");
-      output.className = "generated";
-      output.hidden = true;
-      const actions = document.createElement("div");
-      actions.className = "actions";
-      card.append(author, text, link, generate, output, actions);
-      results.append(card);
-    }
-
-    if (!response.found) state.textContent += ". Подходящие публикации не найдены.";
-  } catch (error) {
-    state.textContent = error.message;
-    console.error("FERIXDI:", error);
-  } finally {
-    scanButton.disabled = false;
-  }
-});
 
 loadAutomationLogs();
 refreshLicense();
