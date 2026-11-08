@@ -80,7 +80,7 @@
       stopWords: "",
       seoWords: "",
       minimumTextLength: 35,
-      minimumInteractions: 3,
+      minimumInteractions: 5,
       
       skipRepliesInsideThreads: true,
       skipPostsWithMedia: true
@@ -214,17 +214,222 @@
     };
   }
 
+
+  async function publishReply(post, replyText) {
+    const postUrl = String(post?.url || "").trim();
+    replyText = String(replyText || "").trim();
+    if (!postUrl || !postUrl.includes("/post/") || !replyText) {
+      throw new Error("Не удалось определить публикацию или текст ответа.");
+    }
+
+    const postId = postUrl.split("/post/")[1]?.split(/[?#/]/)[0];
+    const lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const author = String(post.author || "").trim().replace(/^@/, "");
+    const postLines = lines[0]?.replace(/^@/, "") === author
+      ? (lines.length > 2 ? lines.slice(2) : lines.slice(1))
+      : lines;
+    const targetText = postLines.join(" ").replace(/\s+/g, " ").trim();
+    const snippet = targetText.slice(0, 55);
+    if (!postId || snippet.length < 15) {
+      throw new Error("Не удалось однозначно определить исходную публикацию. Отправка отменена.");
+    }
+
+    const editorSelector = '[contenteditable="true"][role="textbox"]';
+    const publishLabel = "Опубликовать";
+    const expandLabel = "Развернуть конструктор";
+
+    async function inspectEditors() {
+      const editors = [...document.querySelectorAll(editorSelector)];
+      return editors.filter(el => {
+        const style = getComputedStyle(el);
+        return style.visibility !== "hidden" && style.display !== "none" &&
+          el.getClientRects().length > 0;
+      }).map((el, index) => {
+        let node = el.parentElement, depth = 1, postLinkDepth = -1, publishDepth = -1, postMatch = false;
+        while (node && depth <= 12) {
+          const text = (node.innerText || "").replace(/\s+/g, " ").trim();
+          if (snippet && text.includes(snippet)) postMatch = true;
+          if (postLinkDepth < 0) {
+            const links = [...node.querySelectorAll('a[href*="/post/"]')];
+            if (links.some(a => (a.getAttribute("href") || "").includes(postId))) {
+              postLinkDepth = depth;
+              postMatch = true;
+            }
+          }
+          if (publishDepth < 0) {
+            const buttons = [...node.querySelectorAll('[role="button"]')];
+            if (buttons.some(b => (b.innerText || "").replace(/\s+/g, " ").trim() === publishLabel)) {
+              publishDepth = depth;
+            }
+          }
+          node = node.parentElement;
+          depth++;
+        }
+        return { el, index, text: (el.innerText || "").trim(), postMatch, postLinkDepth, publishDepth };
+      });
+    }
+
+    const existingCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
+      .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
+        .some(a => (a.getAttribute("href") || "").includes(postId)));
+    if (!existingCard) throw new Error("Целевая публикация не найдена на открытой странице.");
+
+    const cardText = existingCard.innerText || "";
+    if (cardText.includes(replyText)) {
+      throw new Error("Такой ответ уже виден в публикации. Повторная отправка отменена.");
+    }
+
+    let editorInfo = await inspectEditors();
+    let inlineCandidates = editorInfo.filter(x => x.postMatch && x.postLinkDepth > 0);
+    if (inlineCandidates.length !== 1) {
+      throw new Error("Не удалось однозначно найти поле ответа именно под выбранной публикацией. Отправка отменена.");
+    }
+
+    let selected = editorInfo.find(x => x.publishDepth > 0 && x.text === replyText);
+    if (!selected) {
+      let expanded = editorInfo.filter(x => x.publishDepth > 0);
+      if (expanded.length === 1) selected = expanded[0];
+      else if (expanded.length > 1) throw new Error("Открыто несколько редакторов ответа. Отправка отменена.");
+    }
+
+    if (!selected) {
+      const inline = inlineCandidates[0];
+      const postCard = inline.el.closest('[data-pressable-container="true"]') || existingCard;
+      const expandButtons = [...postCard.querySelectorAll('[role="button"][aria-label]')]
+        .filter(b => b.getAttribute("aria-label") === expandLabel);
+      if (expandButtons.length !== 1) {
+        throw new Error("Не удалось однозначно найти кнопку раскрытия редактора ответа.");
+      }
+      expandButtons[0].click();
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      editorInfo = await inspectEditors();
+      const expanded = editorInfo.filter(x => x.publishDepth > 0);
+      const exact = expanded.filter(x => x.text === replyText);
+      if (exact.length === 1) selected = exact[0];
+      else if (expanded.length === 1) selected = expanded[0];
+      else throw new Error("Раскрытый редактор ответа не удалось определить однозначно.");
+    }
+
+    const field = selected.el;
+    const composer = (() => {
+      let node = field.parentElement, depth = 1;
+      while (node && depth <= selected.publishDepth) { if (depth === selected.publishDepth) return node; node = node.parentElement; depth++; }
+      return null;
+    })();
+    if (!composer) throw new Error("Не найден контейнер редактора ответа.");
+
+    const currentText = (field.innerText || "").trim();
+    if (currentText && currentText !== replyText) {
+      throw new Error("В редакторе уже находится другой текст. Он не был изменён.");
+    }
+    if (!currentText) {
+      field.focus();
+      document.execCommand("insertText", false, replyText);
+      field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: replyText }));
+    }
+    if ((field.innerText || "").trim() !== replyText) {
+      throw new Error("Не удалось проверить текст ответа перед отправкой.");
+    }
+
+    const buttons = [...composer.querySelectorAll('[role="button"]')]
+      .filter(b => b.getClientRects().length &&
+        (b.innerText || "").replace(/\s+/g, " ").trim() === publishLabel &&
+        b.getAttribute("aria-disabled") !== "true");
+    if (buttons.length !== 1) {
+      throw new Error("Кнопка публикации не найдена однозначно внутри выбранного редактора.");
+    }
+
+    buttons[0].click();
+    let confirmed = false;
+    for (let i = 0; i < 30; i++) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const refreshedCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
+        .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
+          .some(a => (a.getAttribute("href") || "").includes(postId))) || existingCard;
+      const visible = (refreshedCard.innerText || "").includes(replyText);
+      const stillOpen = (await inspectEditors()).some(x =>
+        x.postMatch && x.publishDepth > 0 && x.text === replyText
+      );
+      if (visible && !stillOpen) { confirmed = true; break; }
+    }
+    if (!confirmed) {
+      throw new Error("Threads не подтвердил публикацию. Проверь ответ вручную и не запускай повторную отправку.");
+    }
+    return { success: true, confirmed: true };
+  }
+
+  async function runAutomationCycle() {
+    if (globalThis.__FERIXDI_CYCLE_RUNNING__) return { success: true, busy: true };
+    globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
+    try {
+      const settings = await chrome.storage.local.get({
+        commentsPerCycle: 1,
+        intervalMin: 30,
+        licenseToken: "",
+        automationRunning: false
+      });
+      if (!settings.automationRunning) return { success: false, stopped: true };
+      if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
+      const scan = await scanThreadsFeed();
+      const saved = await chrome.storage.local.get({ publishedHistory: [], uncertainHistory: [] });
+      const published = new Set(saved.publishedHistory || []);
+      const uncertain = new Set(saved.uncertainHistory || []);
+      const candidates = scan.posts.filter(post => !published.has(post.key) && !uncertain.has(post.key));
+      let sent = 0, skipped = 0, errors = 0;
+      const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
+
+      for (const post of candidates) {
+        if (sent >= limit) break;
+        const state = await chrome.storage.local.get("automationRunning");
+        if (!state.automationRunning) break;
+        try {
+          const generated = await chrome.runtime.sendMessage({
+            type: "FERIXDI_GENERATE",
+            postText: post.text
+          });
+          if (!generated?.success) throw new Error(generated?.error || "Ошибка генерации");
+          if (generated.category === "skip" || !generated.comment) { skipped++; continue; }
+
+          const publishedResult = await publishReply(post, generated.comment);
+          if (publishedResult.confirmed) {
+            published.add(post.key);
+            sent++;
+            await chrome.storage.local.set({ publishedHistory: [...published].slice(-1000) });
+          }
+          if (sent < limit) {
+            await new Promise(resolve => setTimeout(resolve, Math.max(30, Number(settings.intervalMin) || 30) * 1000));
+          }
+        } catch (error) {
+          errors++;
+          const message = String(error?.message || error);
+          if (/не подтвердил|проверь ответ вручную|повторную отправку/i.test(message)) {
+            uncertain.add(post.key);
+            await chrome.storage.local.set({ uncertainHistory: [...uncertain].slice(-1000) });
+            break;
+          }
+          console.warn("FERIXDI automation:", message);
+        }
+      }
+      return { success: true, found: scan.found, sent, skipped, errors };
+    } finally {
+      globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== "FERIXDI_SCAN_FEED") return;
-
-    scanThreadsFeed()
-      .then(sendResponse)
-      .catch(error => sendResponse({
-        success: false,
-        error: error.message
-      }));
-
-    return true;
+    if (message?.type === "FERIXDI_SCAN_FEED") {
+      scanThreadsFeed().then(sendResponse).catch(error => sendResponse({ success: false, error: error.message }));
+      return true;
+    }
+    if (message?.type === "FERIXDI_PUBLISH_REPLY") {
+      publishReply(message.post, message.comment).then(sendResponse)
+        .catch(error => sendResponse({ success: false, error: error.message }));
+      return true;
+    }
+    if (message?.type === "FERIXDI_AUTOMATION_CYCLE") {
+      runAutomationCycle().then(sendResponse).catch(error => sendResponse({ success: false, error: error.message }));
+      return true;
+    }
   });
 }
 
