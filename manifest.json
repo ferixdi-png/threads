@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FERIXDI Threads",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Поиск подходящих публикаций и AI-комментарии в Threads",
   "permissions": [
     "storage",
@@ -38,5 +38,6 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "version_name": "Protected"
 }
