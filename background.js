@@ -5,7 +5,7 @@ const DEFAULTS = {
   commentsPerCycle: 2,
   intervalMin: 30,
   minimumTextLength: 35,
-  minimumInteractions: 3,
+  minimumInteractions: 5,
   skipRepliesInsideThreads: true,
   skipPostsWithMedia: true,
   stopWords: "",
