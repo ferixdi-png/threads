@@ -472,12 +472,17 @@
 
           let replyText = String(generated.comment || "").replace(/\s+/g, " ").trim();
 
-          // Защита на стороне расширения: убираем точное повторение комментария.
-          if (replyText.length % 2 === 0) {
-            const half = replyText.length / 2;
-            if (replyText.slice(0, half) === replyText.slice(half)) {
-              replyText = replyText.slice(0, half).trim();
-              automationLog("Обнаружен повтор комментария целиком — дубль удалён");
+          // Финальная защита: убираем повтор комментария по словам, игнорируя пробелы и пунктуацию.
+          const replyWords = replyText.split(/\s+/).filter(Boolean);
+          if (replyWords.length >= 2 && replyWords.length % 2 === 0) {
+            const halfWords = replyWords.length / 2;
+            const normalizeWords = words => words
+              .map(word => word.toLocaleLowerCase("ru-RU").replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, ""))
+              .join(" ");
+            if (normalizeWords(replyWords.slice(0, halfWords)) ===
+                normalizeWords(replyWords.slice(halfWords))) {
+              replyText = replyWords.slice(0, halfWords).join(" ").trim();
+              automationLog("Обнаружен повтор комментария по словам — дубль удалён");
             }
           }
 
