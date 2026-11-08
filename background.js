@@ -64,38 +64,30 @@ async function scheduleAutomation() {
   });
 }
 
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
-  if (changeInfo.status !== "complete") return;
-  const pending = await chrome.storage.local.get("pendingReloadTabId");
-  if (pending.pendingReloadTabId !== tabId) return;
-  await chrome.storage.local.remove("pendingReloadTabId");
-  try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-    await chrome.tabs.sendMessage(tabId, { type: "FERIXDI_AUTOMATION_CYCLE" });
-  } catch (error) {
-    console.warn("FERIXDI: не удалось запустить цикл после обновления Threads", error);
-  }
-});
-
-chrome.alarms.onAlarm.addListener(async alarm => {
-  if (alarm.name !== AUTOMATION_ALARM) return;
+async function runCycleInActiveThreadsTab() {
   const state = await chrome.storage.local.get("automationRunning");
   if (!state.automationRunning) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) return;
-  const pending = await chrome.storage.local.get("pendingReloadTabId");
-  if (pending.pendingReloadTabId === tab.id) return;
-  await chrome.storage.local.set({ pendingReloadTabId: tab.id });
+  if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
+    console.warn("FERIXDI: откройте Threads в активной вкладке — цикл пропущен");
+    return;
+  }
   try {
-    if ((tab.url || "").includes("/post/")) {
-      await chrome.tabs.update(tab.id, { url: "https://www.threads.com/" });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
+    if (!result?.success && !result?.busy && !result?.stopped) {
+      console.warn("FERIXDI: цикл завершился с ошибкой", result?.error || result);
     } else {
-      await chrome.tabs.reload(tab.id);
+      console.info("FERIXDI: цикл завершён", result);
     }
   } catch (error) {
-    await chrome.storage.local.remove("pendingReloadTabId");
-    console.warn("FERIXDI: не удалось обновить ленту Threads", error);
+    console.warn("FERIXDI: не удалось выполнить цикл в Threads", error);
   }
+}
+
+chrome.alarms.onAlarm.addListener(async alarm => {
+  if (alarm.name !== AUTOMATION_ALARM) return;
+  await runCycleInActiveThreadsTab();
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -162,18 +154,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
       await chrome.storage.local.set({
         automationRunning: true,
-        automationState: "running",
-        pendingReloadTabId: tab.id
+        automationState: "running"
       });
       await scheduleAutomation();
-      try {
-        await chrome.tabs.reload(tab.id);
-      } catch (error) {
-        await chrome.storage.local.set({ automationRunning: false, automationState: "stopped" });
-        await chrome.storage.local.remove("pendingReloadTabId");
-        await chrome.alarms.clear(AUTOMATION_ALARM);
-        throw error;
-      }
+      await runCycleInActiveThreadsTab();
       return { success: true, state: "running" };
     }
 
