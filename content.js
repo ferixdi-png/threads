@@ -472,17 +472,25 @@
 
           let replyText = String(generated.comment || "").replace(/\s+/g, " ").trim();
 
-          // Финальная защита: убираем повтор комментария по словам, игнорируя пробелы и пунктуацию.
-          const replyWords = replyText.split(/\s+/).filter(Boolean);
-          if (replyWords.length >= 2 && replyWords.length % 2 === 0) {
-            const halfWords = replyWords.length / 2;
-            const normalizeWords = words => words
-              .map(word => word.toLocaleLowerCase("ru-RU").replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, ""))
-              .join(" ");
-            if (normalizeWords(replyWords.slice(0, halfWords)) ===
-                normalizeWords(replyWords.slice(halfWords))) {
-              replyText = replyWords.slice(0, halfWords).join(" ").trim();
-              automationLog("Обнаружен повтор комментария по словам — дубль удалён");
+          // Финальная защита: сравниваем текст без пробелов и пунктуации.
+          // Это обнаруживает склейку вида «конец.Для» без пробела между копиями.
+          const normalizeDuplicate = value =>
+            value.toLocaleLowerCase("ru-RU").replace(/[\s\p{P}\p{S}]+/gu, "");
+          const normalizedReply = normalizeDuplicate(replyText);
+          if (normalizedReply.length >= 2 && normalizedReply.length % 2 === 0) {
+            const halfNormalized = normalizedReply.length / 2;
+            if (normalizedReply.slice(0, halfNormalized) === normalizedReply.slice(halfNormalized)) {
+              let boundary = 0;
+              for (let i = 1; i <= replyText.length; i++) {
+                if (normalizeDuplicate(replyText.slice(0, i)).length === halfNormalized) {
+                  boundary = i;
+                  break;
+                }
+              }
+              if (boundary > 0) {
+                replyText = replyText.slice(0, boundary).trim();
+                automationLog("Обнаружен повтор комментария без пробела — дубль удалён");
+              }
             }
           }
 
