@@ -354,7 +354,7 @@
           const innerDiagnostic = normalize(field.innerText);
           const textDiagnostic = normalize(field.textContent);
           throw new Error(
-            "Не удалось проверить точный текст ответа перед отправкой (execCommand=" +
+            "Не удалось проверить точный текст ответа перед отправкой (domInsert=" +
             String(inserted) +
             ", expectedLength=" + expectedReply.length +
             ", innerTextLength=" + innerDiagnostic.length +
