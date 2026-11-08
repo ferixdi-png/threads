@@ -329,24 +329,46 @@
         }
       }
 
-      // Защита от ответа не в ту ветку: проверяем URL и уникальный фрагмент
-      // исходного текста до взаимодействия с редактором.
-      if (!location.href.includes("/post/" + postId)) {
-        throw new Error("Открыта другая публикация. Отправка отменена.");
+      // После перехода в карточку Threads ещё дорисовывает содержимое публикации.
+      // Даём странице время на гидратацию, как в локальном приложении.
+      await wait(1800);
+      const currentPostId = (() => {
+        const match = String(location.pathname || "").match(/\/post\/([^/?#]+)/);
+        return match ? match[1] : "";
+      })();
+      if (currentPostId !== postId) {
+        throw new Error("Открыта не та публикация: ожидался ID " + postId + ", фактически " + (currentPostId || "не определён") + ". Отправка отменена.");
       }
+
       const pageText = normalize(document.body?.innerText || "");
-      if (!pageText.includes(normalize(snippet))) {
-        throw new Error("Текст открытой публикации не совпадает с выбранной. Отправка отменена.");
+      const snippetFound = pageText.includes(normalize(snippet));
+      if (!snippetFound) {
+        // В Threads текст карточки и страницы может отличаться из-за сокращения,
+        // форматирования и асинхронной подгрузки. Точный post ID в URL — главный
+        // идентификатор; не блокируем правильную публикацию из-за несовпадения текста.
+        automationLog("Текст карточки отличается от отображения страницы, но ID публикации совпадает: " + postId);
       }
-      if (author && author !== "Автор не определён" && !pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
-        throw new Error("Автор открытой публикации не совпадает с выбранным. Отправка отменена.");
+      if (author && author !== "Автор не определён") {
+        const authorLinkFound = [...document.querySelectorAll('a[href*="/@"]')]
+          .some(link => {
+            const href = String(link.getAttribute("href") || "").toLocaleLowerCase();
+            const text = normalize(link.innerText).replace(/^@/, "").toLocaleLowerCase();
+            const expected = author.replace(/^@/, "").toLocaleLowerCase();
+            return href.includes("/@" + expected) || text === expected;
+          });
+        if (!authorLinkFound && pageText.toLocaleLowerCase().includes(author.toLocaleLowerCase())) {
+          automationLog("Автор подтверждён по тексту страницы: " + author);
+        } else if (!authorLinkFound) {
+          automationLog("Ссылка автора не найдена в DOM карточки, продолжаем по точному ID публикации: " + postId);
+        }
       }
       if (pageText.includes(normalize(replyText))) {
         throw new Error("Такой ответ уже присутствует на странице. Повторная отправка отменена.");
       }
 
-      // Селектор взят из рабочей локальной программы FERIXDI Threads.
-      const editorSelector = '[contenteditable="true"][aria-placeholder^="Ответьте"]';
+      // Используем совместимый селектор редактора Threads: role=textbox
+      // или aria-placeholder, как в текущей и локальной версиях интерфейса.
+      const editorSelector = '[contenteditable="true"][role="textbox"], [contenteditable="true"][aria-placeholder^="Ответьте"]';
       let editors = [];
       for (let i = 0; i < 40; i++) {
         editors = [...document.querySelectorAll(editorSelector)].filter(isVisible);
