@@ -193,13 +193,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         await writeAutomationLog("Первый цикл запущен: " + JSON.stringify(cycle));
         return { success: true, state: "running", cycle };
       } catch (error) {
-        await chrome.storage.local.set({
-          automationRunning: false,
-          automationState: "stopped"
-        });
-        await chrome.alarms.clear(AUTOMATION_ALARM);
-        await writeAutomationLog("Автоматизация остановлена из-за ошибки: " + String(error?.message || error), "error");
-        throw error;
+        // Ошибка первого подключения/цикла не должна выключать автоматизацию.
+        // Периодический alarm уже создан и повторит подключение/сканирование.
+        const messageText = String(error?.message || error);
+        await writeAutomationLog("Ошибка первого запуска цикла: " + messageText + ". Автоматизация остаётся активной, повторим на следующем интервале.", "error");
+        await scheduleAutomation();
+        return {
+          success: true,
+          state: "running",
+          cycle: { started: false, retryScheduled: true, error: messageText }
+        };
       }
     }
 
