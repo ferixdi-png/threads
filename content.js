@@ -7,6 +7,15 @@
     } catch {}
   }
 
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const minutes = Math.floor(total / 60);
+    const remainder = total % 60;
+    if (minutes && remainder) return minutes + " мин " + remainder + " сек";
+    if (minutes) return minutes + " мин";
+    return remainder + " сек";
+  }
+
   function normalizeList(value) {
     return String(value || "")
       .split(/[\n,;]+/)
@@ -157,7 +166,7 @@
       }
       throw new Error("Не удалось проверить выбранную вкладку Threads. Убедитесь, что вы авторизованы, откройте «Для вас» и повторите запуск.");
     }
-    automationLog("Проверена активная вкладка Threads: «Для вас»");
+    automationLog("Лента «Для вас» открыта. Проверяем публикации.");
 
     const settings = await chrome.storage.local.get({
       stopWords: "",
@@ -165,20 +174,19 @@
       minimumTextLength: 35,
       minimumInteractions: 5,
       
-      skipRepliesInsideThreads: true,
-      skipPostsWithMedia: true
+      skipRepliesInsideThreads: true
     });
 
     const stopWords = normalizeList(settings.stopWords);
     const seoWords = normalizeList(settings.seoWords);
 
-    automationLog("Параметры фильтров загружены: SEO=" +
-      (seoWords.length ? seoWords.join(", ") : "выключен") +
-      "; стоп-слов=" + stopWords.length +
-      "; мин. длина=" + Number(settings.minimumTextLength ?? 35) +
-      "; мин. взаимодействий=" + Number(settings.minimumInteractions ?? 5) +
-      "; пропуск ответов=" + Boolean(settings.skipRepliesInsideThreads) +
-      "; пропуск медиа=" + Boolean(settings.skipPostsWithMedia));
+    automationLog("Фильтры включены: " +
+      (seoWords.length ? "ищем по словам: " + seoWords.join(", ") : "поиск по SEO-словам выключен") +
+      "; стоп-слов: " + stopWords.length +
+      "; минимум текста: " + Number(settings.minimumTextLength ?? 35) + " симв." +
+      "; минимум реакций: " + Number(settings.minimumInteractions ?? 5) +
+      "; ответы в ветках: " + (settings.skipRepliesInsideThreads ? "пропускаем" : "проверяем") +
+      "; фото и видео: пропускаем (медиа не передаётся AI)");
 
     // После обновления страницы Threads восстанавливает ленту асинхронно.
     // Не считаем пустой DOM готовой лентой: ждём появления карточек до 30 секунд.
@@ -204,7 +212,7 @@
       throw new Error("После обновления Threads лента не появилась за 30 секунд. " + JSON.stringify(diagnostic));
     }
     cards = cards.slice(0, 120);
-    automationLog("Лента Threads загружена: карточек в DOM " + cards.length);
+    automationLog("Лента загружена. Публикаций на экране: " + cards.length);
 
     const results = [];
     const seen = new Set();
@@ -233,7 +241,8 @@
           }
         }
 
-        if (settings.skipPostsWithMedia) {
+        const skipPostsWithMedia = true; // Фото и видео не передаются модели, поэтому фильтр всегда включён.
+        if (skipPostsWithMedia) {
           const images = [...card.querySelectorAll("img")];
 
           const hasImage = images.some(img => {
@@ -335,11 +344,24 @@
       }
     }
 
-    automationLog("Причины пропуска карточек: " + JSON.stringify(skipReasons));
+    const skipLabels = [
+      ["replies", "ответы внутри веток"],
+      ["media", "фото и видео"],
+      ["textTooShort", "слишком короткий текст"],
+      ["stopWord", "стоп-слова"],
+      ["seoMismatch", "нет SEO-совпадений"],
+      ["missingPostUrl", "не удалось определить публикацию"],
+      ["interactionsUnknownOrLow", "мало реакций или счётчик недоступен"]
+    ];
+    const reasonsText = skipLabels
+      .filter(([key]) => skipReasons[key] > 0)
+      .map(([key, label]) => label + ": " + skipReasons[key])
+      .join("; ");
+    automationLog(reasonsText ? "Почему пропустили: " + reasonsText : "Все публикации прошли фильтры.");
     if (seoWords.length) {
       const matched = results.map(post => post.matchedSeoTerm).filter(Boolean);
-      automationLog("SEO-совпадения среди отобранных публикаций: " +
-        (matched.length ? matched.join(", ") : "нет"));
+      automationLog("Нашли совпадения по SEO-словам: " +
+        (matched.length ? matched.join(", ") : "пока нет"));
     }
     return {
       success: true,
@@ -543,7 +565,7 @@
         bubbles: true,
         cancelable: true
       }));
-      automationLog("Ответ отправлен клавишей Enter. Проверяем публикацию и выдерживаем защитную паузу 15 секунд.");
+      automationLog("Ответ отправлен. Проверяем, что он появился (до 15 секунд).");
 
       // Ищем подтверждение, но даже если Threads подтвердил ответ раньше,
       // не возвращаемся к ленте до истечения полных 15 секунд после Enter.
@@ -584,7 +606,7 @@
   }
 
   async function runAutomationCycle() {
-    automationLog("Рабочий цикл запущен");
+    automationLog("Начали проверять ленту.");
     if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Предыдущий цикл ещё выполняется — новый пропущен"); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
     try {
@@ -598,9 +620,9 @@
       });
       if (!settings.automationRunning) return { success: false, stopped: true };
       if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
-      automationLog("Сканируем ленту Threads");
+      automationLog("Читаем публикации в ленте…");
       const scan = await scanThreadsFeed();
-      automationLog("Сканирование завершено: карточек " + scan.totalCards + ", найдено подходящих " + scan.found + ", пропущено " + scan.skipped);
+      automationLog("Проверили " + scan.totalCards + " публикаций: подходят " + scan.found + ", пропустили " + scan.skipped + ".");
       const saved = await chrome.storage.local.get({ publishedHistory: [], uncertainHistory: [], skippedHistory: [] });
       const published = new Set(saved.publishedHistory || []);
       const uncertain = new Set(saved.uncertainHistory || []);
@@ -608,7 +630,7 @@
       const candidates = scan.posts.filter(post =>
         !published.has(post.key) && !uncertain.has(post.key) && !skippedHistory.has(post.key)
       );
-      automationLog("Новых публикаций для обработки: " + candidates.length);
+      automationLog("Новых публикаций для ответа: " + candidates.length + ".");
       let sent = 0, skipped = 0, errors = 0;
       const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
       const promptText = String(settings.prompt || "");
@@ -624,14 +646,14 @@
         const state = await chrome.storage.local.get("automationRunning");
         if (!state.automationRunning) break;
         try {
-          automationLog("AI анализирует публикацию: " + (post.author || "автор не определён"));
+          automationLog("Читаем публикацию " + (post.author ? "@" + post.author : "без имени автора") + " и готовим ответ…");
           const generated = await chrome.runtime.sendMessage({
             type: "FERIXDI_GENERATE",
             postText: post.text
           });
           if (!generated?.success) throw new Error(generated?.error || "Ошибка генерации");
           if (generated.category === "skip" || !generated.comment) {
-            automationLog("AI рекомендует пропустить публикацию: " + post.author);
+            automationLog("Пропускаем публикацию " + (post.author ? "@" + post.author : "") + ": AI не нашёл подходящего ответа.");
             skipped++;
             skippedHistory.add(post.key);
             await chrome.storage.local.set({ skippedHistory: [...skippedHistory].slice(-1000) });
@@ -679,7 +701,7 @@
             throw new Error("Ответ превышает установленный лимит " + maxCommentLength + " символов или пустой. Отправка отменена.");
           }
 
-          automationLog("Комментарий подготовлен: " + replyText.length + "/" + maxCommentLength + " символов. Пытаемся опубликовать ответ автору " + post.author);
+          automationLog("Ответ готов (" + replyText.length + " символов). Отправляем " + (post.author ? "@" + post.author : "автору") + "…");
           const publishedResult = await publishReply(post, replyText);
           if (publishedResult.confirmed) {
             published.add(post.key);
@@ -704,6 +726,7 @@
           // Интервал выдерживается после каждой попытки, включая ошибку или пропуск.
           // Ожидание дробится на части, чтобы кнопка остановки срабатывала сразу.
           if (sent < limit && candidateIndex < candidates.length - 1) {
+            automationLog("Пауза между публикациями: " + formatDuration(intervalMs / 1000) + " — ждём перед следующим ответом.");
             let remaining = intervalMs;
             while (remaining > 0) {
               const runState = await chrome.storage.local.get("automationRunning");
@@ -716,7 +739,7 @@
         }
       }
       const summary = { success: true, found: scan.found, sent, skipped, errors };
-      automationLog("Итог цикла: найдено " + scan.found + ", опубликовано " + sent + ", пропущено " + skipped + ", ошибок " + errors);
+      automationLog("Готово. Подходящих публикаций: " + scan.found + ", ответов отправлено: " + sent + ", пропущено AI: " + skipped + ", ошибок: " + errors + ".");
       return summary;
     } finally {
       try {
