@@ -153,3 +153,5 @@ document.getElementById("stopAutomation").addEventListener("click", event =>
 loadAutomationLogs();
 refreshLicense();
 refreshAutomationStatus();
+
+document.getElementById("openSettings")?.addEventListener("click", () => chrome.runtime.openOptionsPage());
