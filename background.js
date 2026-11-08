@@ -52,16 +52,31 @@ async function scheduleAutomation() {
   });
 }
 
+const pendingReloads = new Set();
+
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+  if (changeInfo.status !== "complete" || !pendingReloads.has(tabId)) return;
+  pendingReloads.delete(tabId);
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "FERIXDI_AUTOMATION_CYCLE" });
+  } catch (error) {
+    console.warn("FERIXDI: не удалось запустить цикл после обновления Threads", error);
+  }
+});
+
 chrome.alarms.onAlarm.addListener(async alarm => {
   if (alarm.name !== AUTOMATION_ALARM) return;
   const state = await chrome.storage.local.get("automationRunning");
   if (!state.automationRunning) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) return;
+  if (pendingReloads.has(tab.id)) return;
+  pendingReloads.add(tab.id);
   try {
-    await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
+    await chrome.tabs.reload(tab.id);
   } catch (error) {
-    console.warn("FERIXDI: не удалось запустить цикл в активной вкладке Threads", error);
+    pendingReloads.delete(tab.id);
+    console.warn("FERIXDI: не удалось обновить ленту Threads", error);
   }
 });
 
