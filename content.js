@@ -340,20 +340,22 @@
     }
 
     buttons[0].click();
-    let confirmed = false;
-    for (let i = 0; i < 30; i++) {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      const refreshedCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
-        .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
-          .some(a => (a.getAttribute("href") || "").includes(postId))) || existingCard;
-      const visible = (refreshedCard.innerText || "").includes(replyText);
-      const stillOpen = (await inspectEditors()).some(x =>
-        x.postMatch && x.publishDepth > 0 && x.text === replyText
-      );
-      if (visible && !stillOpen) { confirmed = true; break; }
-    }
-    if (!confirmed) {
-      throw new Error("Threads не подтвердил публикацию. Проверь ответ вручную и не запускай повторную отправку.");
+    try {
+      let confirmed = false;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const refreshedCard = [...document.querySelectorAll('[data-pressable-container="true"]')]
+          .find(card => [...card.querySelectorAll('a[href*="/post/"]')]
+            .some(a => (a.getAttribute("href") || "").includes(postId))) || existingCard;
+        const visible = (refreshedCard.innerText || "").includes(replyText);
+        const stillOpen = (await inspectEditors()).some(x =>
+          x.postMatch && x.publishDepth > 0 && x.text === replyText
+        );
+        if (visible && !stillOpen) { confirmed = true; break; }
+      }
+      if (!confirmed) throw new Error("Подтверждение не появилось за 15 секунд.");
+    } catch (error) {
+      throw new Error("Threads не подтвердил публикацию. Проверь ответ вручную и не запускай повторную отправку. " + String(error?.message || error));
     }
     return { success: true, confirmed: true };
   }
