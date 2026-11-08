@@ -28,7 +28,7 @@ Requires Node.js 20+ and a PostgreSQL database.
 
 ```bash
 npm install
-DATABASE_URL=postgresql://... JWT_SECRET=... KIE_API_KEY=... npm start
+DATABASE_URL=postgresql://... JWT_SECRET=... KIE_API_KEY=... TELEGRAM_BOT_TOKEN=... npm start
 ``
 
 Health check: `GET /health`
