@@ -34,7 +34,7 @@ small{color:#888}
 <h2>Основные настройки</h2>
 <small>Автоматизация запускается отдельно кнопкой «ЗАПУСТИТЬ» в окне расширения. По умолчанию она остановлена.</small>
 <div class="grid">
-<div><label for="commentsPerCycle">Комментарии за цикл</label><input id="commentsPerCycle" type="number" min="1" max="100"><small>Максимум комментариев за один цикл.</small></div>
+<div><label for="commentsPerCycle">Комментарии за цикл</label><input id="commentsPerCycle" type="number" min="1" max="5"><small>Максимум комментариев за один цикл.</small></div>
 <div><label for="intervalMin">Интервал между циклами (сек.)</label><input id="intervalMin" type="number" min="30" max="86400"><small>Минимум 30 секунд. Интервал также выдерживается между публикациями.</small></div>
 </div>
 </section>
@@ -58,7 +58,7 @@ small{color:#888}
 <h2>Промпт генерации комментариев</h2>
 <label for="prompt">Инструкция для AI</label><small>Опиши, как AI должен писать комментарии: стиль, тон, длину, правила и ограничения.</small>
 <textarea id="prompt" style="min-height:220px" placeholder="Опишите стиль и правила генерации комментариев"></textarea>
-<small>Инструкция сохраняется в настройках. Генерация комментариев будет подключена через сервер KIE AI.</small>
+<small>Инструкция сохраняется в настройках. Генерация выполняется через сервер KIE AI.</small>
 </section>
 
 <button id="save">СОХРАНИТЬ НАСТРОЙКИ</button>
