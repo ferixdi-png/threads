@@ -303,7 +303,7 @@
       expandButtons[0].click();
       await new Promise(resolve => setTimeout(resolve, 1000));
       editorInfo = await inspectEditors();
-      const expanded = editorInfo.filter(x => x.publishDepth > 0);
+      const expanded = editorInfo.filter(x => x.publishDepth > 0 && x.postMatch);
       const exact = expanded.filter(x => x.text === replyText);
       if (exact.length === 1) selected = exact[0];
       else if (expanded.length === 1) selected = expanded[0];
@@ -371,10 +371,13 @@
       if (!settings.automationRunning) return { success: false, stopped: true };
       if (!settings.licenseToken) throw new Error("Сначала активируйте доступ.");
       const scan = await scanThreadsFeed();
-      const saved = await chrome.storage.local.get({ publishedHistory: [], uncertainHistory: [] });
+      const saved = await chrome.storage.local.get({ publishedHistory: [], uncertainHistory: [], skippedHistory: [] });
       const published = new Set(saved.publishedHistory || []);
       const uncertain = new Set(saved.uncertainHistory || []);
-      const candidates = scan.posts.filter(post => !published.has(post.key) && !uncertain.has(post.key));
+      const skippedHistory = new Set(saved.skippedHistory || []);
+      const candidates = scan.posts.filter(post =>
+        !published.has(post.key) && !uncertain.has(post.key) && !skippedHistory.has(post.key)
+      );
       let sent = 0, skipped = 0, errors = 0;
       const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
 
@@ -388,7 +391,12 @@
             postText: post.text
           });
           if (!generated?.success) throw new Error(generated?.error || "Ошибка генерации");
-          if (generated.category === "skip" || !generated.comment) { skipped++; continue; }
+          if (generated.category === "skip" || !generated.comment) {
+            skipped++;
+            skippedHistory.add(post.key);
+            await chrome.storage.local.set({ skippedHistory: [...skippedHistory].slice(-1000) });
+            continue;
+          }
 
           const publishedResult = await publishReply(post, generated.comment);
           if (publishedResult.confirmed) {
