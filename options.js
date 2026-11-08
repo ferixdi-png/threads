@@ -54,12 +54,12 @@ async function saveSettings() {
   }
 
   if (!Number.isInteger(settings.commentsPerCycle) ||
-      settings.commentsPerCycle < 1 || settings.commentsPerCycle > 100) {
-    return showStatus("Лимит комментариев должен быть от 1 до 100", true);
+      settings.commentsPerCycle < 1 || settings.commentsPerCycle > 5) {
+    return showStatus("Лимит комментариев должен быть от 1 до 5", true);
   }
 
-  if (!Number.isInteger(settings.intervalMin) || settings.intervalMin < 5 || settings.intervalMin > 86400) {
-    return showStatus("Интервал должен быть от 5 до 86400 секунд", true);
+  if (!Number.isInteger(settings.intervalMin) || settings.intervalMin < 30 || settings.intervalMin > 86400) {
+    return showStatus("Интервал должен быть от 30 до 86400 секунд", true);
   }
 
   if (!Number.isInteger(settings.minimumTextLength) ||
