@@ -466,7 +466,7 @@
       automationLog("Новых публикаций для обработки: " + candidates.length);
       let sent = 0, skipped = 0, errors = 0;
       const limit = Math.max(1, Math.min(5, Number(settings.commentsPerCycle) || 1));
-      const shortStyle = /коротк|кратк|лаконич|без\\s+воды/i.test(String(settings.prompt || ""));
+      const shortStyle = /коротк|кратк|лаконич|без\s+воды/i.test(String(settings.prompt || ""));
       const maxCommentLength = shortStyle ? 180 : 500;
       const intervalMs = Math.max(30, Number(settings.intervalMin) || 30) * 1000;
 
