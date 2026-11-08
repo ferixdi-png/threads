@@ -1,0 +1,191 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FERIXDI Threads — Настройки</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080A0B;color:#fff;font:14px Arial,sans-serif}
+main{max-width:720px;margin:35px auto;padding:25px}
+h1{font-size:25px;margin:0 0 8px}
+.sub{color:#999;margin-bottom:28px}
+section{background:#111416;border:1px solid #292d30;border-radius:12px;padding:20px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 18px}
+label{display:block;color:#ccc;margin:14px 0 7px}
+input,textarea,select{width:100%;background:#080A0B;color:#fff;border:1px solid #343a3e;border-radius:7px;padding:11px;font:14px Arial}
+textarea{min-height:90px;resize:vertical}
+.seo-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.seo-actions button{padding:10px 13px;font-size:12px}
+#seoExpandStatus{color:#6CA9D4;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{background:#C41F48;color:#fff;border:0;border-radius:8px;padding:13px 22px;font-weight:bold;cursor:pointer}
+button:hover{background:#a8193c}
+.switch{display:flex;align-items:center;gap:10px}
+.switch input{width:auto}
+.choice-heading{margin:20px 0 10px;color:#fff;font-weight:bold}
+.profile-hint{margin:10px 0;padding:12px;background:#0b0e10;border-left:3px solid #6CA9D4;border-radius:6px;color:#c8d4dc;font-size:12px;line-height:1.55}
+.choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0 14px}
+.choice{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px;background:#0b0e10;border:1px solid #292d30;border-radius:8px;cursor:pointer}
+.choice input{width:auto;margin:2px 0 0;accent-color:#C41F48;flex:0 0 auto}
+.choice span{display:block}
+.choice b{display:block;color:#eee;font-size:13px;margin-bottom:5px}
+.choice small{display:block;line-height:1.4}
+@media(max-width:550px){.choice-grid{grid-template-columns:1fr}}
+#status{display:block;margin-top:14px;color:#6CA9D4}
+small{color:#888}
+@media(max-width:550px){.grid{grid-template-columns:1fr}main{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+<h1>FERIXDI THREADS</h1>
+<div class="sub">Настройки автоматизации</div>
+
+<section>
+<h2>Основные настройки</h2>
+<small>Здесь вы выбираете, сколько публикаций проверять и какие из них подходят. После изменений нажмите «СОХРАНИТЬ НАСТРОЙКИ». Затем вернитесь в главное окно и нажмите «ЗАПУСТИТЬ».</small>
+<div class="grid">
+<div><label for="commentsPerCycle">Комментарии за цикл</label><input id="commentsPerCycle" type="number" min="1" max="5"><small>Сколько подходящих публикаций расширение может обработать за один запуск цикла. Например, 1 — осторожный режим для проверки; 2–3 — обычная работа; 4–5 — больше активности за цикл. Это верхний предел, а не гарантия: AI может решить пропустить часть публикаций.</small></div>
+<div><label for="intervalMin">Интервал между циклами (сек.)</label><input id="intervalMin" type="number" min="30" max="86400"><small>Сколько ждать между ответами и перед следующей проверкой ленты. Укажите секунды: 60 = 1 минута, 1800 = 30 минут. Одна и та же пауза действует в обоих случаях. Минимум — 30 секунд.</small></div>
+</div>
+</section>
+
+<section>
+<h2>Фильтры публикаций</h2>
+<label for="minimumInteractions">Минимум взаимодействий (лайки + комментарии)</label>
+<input id="minimumInteractions" type="number" min="0" max="100000000" value="5">
+<small>Сумма лайков и ответов должна быть не меньше этого числа. Например, при значении 5 подходят публикации с 3 лайками и 2 ответами. Укажите 0, чтобы не учитывать активность. Если Threads не показывает счётчик, публикация пропускается.</small>
+<label for="minimumTextLength">Минимальная длина публикации (символов)</label><small>Не обрабатывает слишком короткие публикации. Например, значение 35 означает, что текст должен содержать минимум 35 символов. Значение 0 отключает это ограничение.</small>
+<input id="minimumTextLength" type="number" min="0" max="10000">
+<label class="switch"><input id="skipRepliesInsideThreads" type="checkbox"> Пропускать ответы внутри веток</label><small>Включено — ищем самостоятельные публикации и пропускаем ответы других пользователей внутри обсуждений. Выключите, если хотите отвечать и на такие сообщения.</small>
+<label class="switch"><input id="skipPostsWithMedia" type="checkbox" checked disabled> Пропускать публикации с фото и видео <span aria-hidden="true">🔒</span></label><small><b>Эту настройку нельзя отключить.</b> Сейчас нейросети передаётся только текст публикации. Фотографии и видео не загружаются в контекст AI, поэтому модель не видит, что изображено на картинке или в ролике. Если разрешить такие публикации, AI будет отвечать вслепую и может написать не по теме. Когда появится передача медиа в AI, настройку можно будет пересмотреть.</small>
+<label for="stopWords">Стоп-слова (каждое с новой строки)</label><small>Список исключений: если в тексте публикации найдено хотя бы одно указанное слово или выражение, она пропускается. Добавляйте сюда темы, с которыми не хотите связываться, например «розыгрыш», «ставки», «вакансия». Каждое слово или выражение указывайте с новой строки. Оставьте поле пустым, если исключения не нужны.</small>
+<textarea id="stopWords" placeholder="пример&#10;нежелательная тема"></textarea>
+<label for="seoWords">SEO-слова и ключевые темы</label><small>Укажите слова, по которым расширение будет искать публикации. Достаточно совпадения хотя бы с одним словом. Например: «ии», «нейросети», «генерация», «ai». Если список пустой, этот фильтр выключен. Короткие слова «ии» и «ai» ищутся отдельно, а не внутри других слов.</small>
+<textarea id="seoWords" placeholder="ии&#10;нейросети&#10;генерация&#10;ai"></textarea>
+<div class="seo-actions"><button id="expandSeo" type="button">РАСШИРИТЬ СПИСОК SEO-СЛОВ</button><span id="seoExpandStatus">AI подберёт тематические синонимы и близкие запросы</span></div>
+<small>Введите тему или несколько ключевых слов и нажмите кнопку. AI предложит похожие слова. Проверьте список, удалите неподходящее и нажмите «СОХРАНИТЬ НАСТРОЙКИ».</small>
+</section>
+
+
+<section>
+<h2>Конструктор ответов FERIXDI</h2>
+<small>Настройте голос своего аккаунта без редактирования длинного промпта. Профиль объясняет AI, что вы продвигаете; переключатели задают манеру общения; базовая инструкция отвечает за качество и уместность. Ваш контекст и условия упоминания ссылок имеют приоритет над общими примерами и шаблонами.</small>
+<label for="responseTone">Стиль ответов</label>
+<select id="responseTone">
+<option value="natural">Естественный — как обычный участник Threads</option>
+<option value="expert">Экспертный — уверенно и по делу</option>
+<option value="friendly">Дружелюбный — тепло и просто</option>
+<option value="bold">Смелый — уверенно, с лёгкой дерзостью</option>
+<option value="humor">С юмором — иронично, если уместно</option>
+</select>
+<label for="responseLength">Длина ответа</label>
+<select id="responseLength">
+<option value="180">Короткий — до 180 символов</option>
+<option value="300">Средний — до 300 символов</option>
+<option value="450">Развёрнутый — до 450 символов</option>
+</select>
+<div class="choice-heading">Дополнительные правила — включайте только то, что вам подходит</div>
+<div class="choice-grid">
+<label class="choice"><input id="useCapsWord" type="checkbox"><span><b>Выделять одно слово КАПСОМ</b><small>Только одно уместное слово, не целые предложения.</small></span></label>
+<label class="choice"><input id="useEmoji" type="checkbox"><span><b>Разрешить эмодзи</b><small>Не больше одного и только по смыслу.</small></span></label>
+<label class="choice"><input id="useExclamation" type="checkbox"><span><b>Использовать восклицания</b><small>Редко, без нескольких знаков подряд.</small></span></label>
+<label class="choice"><input id="useQuestionEnding" type="checkbox"><span><b>Иногда завершать вопросом</b><small>Только если вопрос естественно продолжает диалог.</small></span></label>
+<label class="choice"><input id="useFirstPerson" type="checkbox"><span><b>Писать от первого лица</b><small>«Я считаю», «по моему мнению» — без выдуманного личного опыта.</small></span></label>
+<label class="choice"><input id="useInformalAddress" type="checkbox"><span><b>Обращаться на «ты»</b><small>Если это подходит тону и контексту автора.</small></span></label>
+<label class="choice"><input id="useShortSentences" type="checkbox"><span><b>Короткие предложения</b><small>Простой ритм, без длинных сложных конструкций.</small></span></label>
+<label class="choice"><input id="useLineBreaks" type="checkbox"><span><b>Разбивать длинный ответ на абзацы</b><small>Не добавлять переносы в короткие комментарии.</small></span></label>
+<label class="choice"><input id="useLightHumor" type="checkbox"><span><b>Добавлять лёгкий юмор</b><small>Без сарказма и шуток не к месту.</small></span></label>
+<label class="choice"><input id="useProfessionalTerms" type="checkbox"><span><b>Использовать профессиональные термины</b><small>Только из вашей сферы и понятные аудитории.</small></span></label>
+<label class="choice"><input id="useSoftCTA" type="checkbox"><span><b>Мягко предлагать следующий шаг</b><small>Например, обсудить задачу — только если это уместно.</small></span></label>
+<label class="choice"><input id="allowSelfPromotion" type="checkbox"><span><b>Разрешить самопрезентацию</b><small>Только по вашим условиям ниже, без навязчивой рекламы.</small></span></label>
+<label class="choice"><input id="avoidComplimentOpeners" type="checkbox" checked><span><b>Не начинать с комплиментов</b><small>Сразу переходить к мысли по теме.</small></span></label>
+<label class="choice"><input id="avoidCliches" type="checkbox" checked><span><b>Исключать шаблонные фразы</b><small>Без «полностью согласен», «отличный пост» и подобных заготовок.</small></span></label>
+<label class="choice"><input id="varyOpenings" type="checkbox" checked><span><b>Чередовать начала ответов</b><small>Не повторять одинаковые первые фразы.</small></span></label>
+<label class="choice"><input id="avoidHashtags" type="checkbox" checked><span><b>Не добавлять хештеги</b><small>Оставлять комментарии обычным текстом.</small></span></label>
+</div>
+<small>Выключенная галочка означает, что правило не навязывается. Точность, уместность и запрет на выдуманные факты действуют всегда.</small>
+</section>
+
+<section>
+<h2>Профиль аккаунта — что вы продвигаете</h2>
+<small>Заполните профиль один раз. Он подсказывает AI, кто вы, для кого работаете и в каких обсуждениях ваш опыт действительно полезен. Не нужно писать рекламный текст — достаточно конкретных фактов.</small>
+<label for="profileType">Что вы продвигаете?</label>
+<select id="profileType">
+<option value="service">Услуги или работа специалиста</option>
+<option value="expert">Экспертность, консультации или обучение</option>
+<option value="product">Физический товар или бренд</option>
+<option value="digital">Цифровой продукт, сервис или приложение</option>
+<option value="local">Локальный бизнес или точка продаж</option>
+<option value="creator">Блог, медиа или личный бренд</option>
+<option value="agency">Агентство или команда</option>
+<option value="other">Другое</option>
+</select>
+<div id="profileTypeHint" class="profile-hint">Пример для услуг: ниша — «ремонт квартир в Казани»; деятельность — «делаю ремонт под ключ»; аудитория — «владельцы квартир в новостройках»; предложение — «дизайн и ремонт под ключ».</div>
+<small>Выберите ближайший вариант. Ниже появится пример, как заполнить профиль именно для такого типа деятельности.</small>
+<label for="accountMainGoal">Какой результат вам важнее?</label>
+<select id="accountMainGoal">
+<option value="clients">Находить потенциальных клиентов</option>
+<option value="consultations">Получать заявки на консультации</option>
+<option value="sales">Продавать продукт или услугу</option>
+<option value="community">Развивать сообщество и узнаваемость</option>
+<option value="traffic">Переводить людей на сайт или площадку</option>
+<option value="reputation">Показывать экспертность и укреплять доверие</option>
+<option value="none">Пока просто участвовать в обсуждениях</option>
+</select>
+<small>Выберите одну главную цель. AI будет учитывать её, но не станет превращать каждый комментарий в продажу.</small>
+
+<label for="accountNiche">1. Ваша сфера и ниша</label>
+<small>Для чего: задаёт основную тематику вашего аккаунта и помогает AI понимать, какие публикации относятся к вашей сфере. Укажите конкретную специализацию, рынок и географию, если она важна. Когда заполнять: всегда, если хотите получать комментарии именно по своей теме. Пример: не просто «бизнес», а «бухгалтерское сопровождение малого бизнеса в России».</small>
+<textarea id="accountNiche" placeholder="Например: маркетинг для малого бизнеса, ремонт квартир в Москве, психологическая практика, разработка мобильных приложений"></textarea>
+
+<label for="accountActivity">2. Чем вы занимаетесь лично</label>
+<small>Для чего: объясняет, какую работу вы реально выполняете, чтобы AI не приписывал вам чужие услуги. Когда заполнять: если название вашей профессии слишком широкое или вы совмещаете несколько ролей. Пример: «сам настраиваю рекламу, анализирую заявки и помогаю улучшать конверсию».</small>
+<textarea id="accountActivity" placeholder="Например: помогаю экспертам запускать рекламу и выстраивать продажи, веду проекты от стратегии до аналитики"></textarea>
+
+<label for="accountAudience">3. Для кого вы работаете</label>
+<small>Для чего: помогает AI выбирать понятные вашей аудитории примеры и понимать её задачи. Когда заполнять: если вы работаете с определённой группой людей или компаний. Пример: «владельцы салонов красоты, которым нужно больше записей из соцсетей».</small>
+<textarea id="accountAudience" placeholder="Например: владельцы небольших онлайн-школ и эксперты, которые хотят привлекать клиентов из соцсетей"></textarea>
+
+<label for="accountOffer">4. Ваш продукт, услуга или предложение</label>
+<small>Для чего: даёт AI точное описание того, что можно упомянуть в подходящей дискуссии. Когда заполнять: если продаёте услугу, продукт, консультацию или обучение. Укажите формат и реальную пользу, но не обещайте гарантии. Если пока ничего не продаёте — оставьте пустым.</small>
+<textarea id="accountOffer" placeholder="Например: аудит рекламы, настройка продвижения под ключ, консультация на 60 минут"></textarea>
+
+<label for="accountTopics">5. В каких темах вы действительно разбираетесь</label>
+<small>Для чего: уточняет, в каких вопросах AI может формулировать экспертные мысли от лица вашего аккаунта. Когда заполнять: если ниша широкая, а компетенции охватывают только отдельные направления. Указывайте только темы, в которых вы действительно разбираетесь. Это не список ключевых слов для поиска — для фильтрации публикаций используйте поле SEO-слов выше.</small>
+<textarea id="accountTopics" placeholder="Например: воронки продаж, контент-стратегия, аналитика рекламы, упаковка профиля, работа с заявками"></textarea>
+
+<label for="selfPromoRules">6. Когда и как можно рассказывать о вас</label>
+<small>Для чего: задаёт границы рекламы от вашего имени. Когда заполнять: если хотите, чтобы AI иногда рассказывал о вашем продукте или услуге. Опишите конкретные триггеры: автор просит рекомендацию, спрашивает о решении проблемы или обсуждает услугу из вашей сферы. Пример хорошего правила: «сначала ответить по существу, затем кратко упомянуть услугу только при прямой связи с темой». Не пишите просто «рекламируй меня» — это приведёт к неуместным упоминаниям.</small>
+<textarea id="selfPromoRules" placeholder="Например: рассказывать обо мне только если автор прямо спрашивает, чем я занимаюсь, просит порекомендовать специалиста или обсуждает услугу из моей сферы. Сначала дать полезный ответ по теме, затем коротко и ненавязчиво упомянуть, что я помогаю с ... Не вставлять рекламу в посты, где это неуместно"></textarea>
+
+<label for="accountLinks">Ссылки на ваши соцсети и площадки</label>
+<small>Укажите по одной ссылке на строку в формате: название | ссылка | когда её можно упоминать. Например: Telegram | https://t.me/mychannel | когда автор спрашивает, где посмотреть примеры работ или продолжить общение. AI не будет вставлять ссылку автоматически — только если тема публикации подходит под ваше условие. Используются только указанные вами адреса.</small>
+<textarea id="accountLinks" placeholder="Telegram | https://t.me/mychannel | когда просят примеры работ или дополнительные материалы&#10;Портфолио | https://example.com | когда ищут специалиста и просят показать работы"></textarea>
+
+<label for="accountVoice">7. Как должен звучать ваш аккаунт</label>
+<small>Для чего: задаёт голос и характер комментариев. Когда заполнять: если хотите отличаться от нейтрального стиля по умолчанию. Укажите обращение, уровень юмора, эмоциональность и простоту языка. Пример: «спокойно и уверенно, на вы, без пафоса, иногда лёгкая ирония».</small>
+<textarea id="accountVoice" placeholder="Например: уверенно и просто, без пафоса, на ты, с лёгкой иронией, объяснять сложное человеческим языком"></textarea>
+
+<label for="accountAvoid">8. Что нельзя говорить от вашего имени</label>
+<small>Для чего: защищает от нежелательных обещаний, спорных тем и неверных формулировок. Когда заполнять: если есть юридические ограничения, темы-табу или слова, которые нельзя использовать. Пример: «не обещать гарантированный доход, не называть услугу медицинской, не придумывать отзывы и цифры».</small>
+<textarea id="accountAvoid" placeholder="Например: не обещать гарантированный результат, не называть себя агентством, не придумывать кейсы и цифры, не обсуждать политику"></textarea>
+</section>
+
+<section>
+<h2>Базовый промпт — общие правила AI</h2>
+<label for="prompt">Инструкция для AI</label><small>Это общая инструкция о качестве, уместности и естественности ответов. Параметры в конструкторе и сведения в разделе «О вашем аккаунте» дополняют её. Не нужно дублировать здесь ссылки, нишу и описание услуг. Если вы только установили расширение, оставьте стандартный текст.</small>
+<textarea id="prompt" style="min-height:220px" placeholder="Опишите стиль и правила генерации комментариев"></textarea>
+<small>Инструкция сохраняется в настройках. Генерация выполняется через сервер KIE AI.</small>
+</section>
+
+<button id="save">СОХРАНИТЬ НАСТРОЙКИ</button>
+<span id="status"></span>
+</main>
+<script src="options.js"></script>
+</body>
+</html>
+
+
+
