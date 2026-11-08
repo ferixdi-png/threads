@@ -12,7 +12,7 @@ button{padding:11px 13px;background:#C41F48;color:#fff;border:0;border-radius:7p
 button:disabled{opacity:.5;cursor:wait}
 .secondary{background:#252a2e}
 #license{padding:12px;background:#111416;border:1px solid #292d30;border-radius:8px;margin:14px 0}
-#licenseForm{display:flex;gap:7px;margin-top:9px}
+#licenseForm{display:flex;gap:7px;margin-top:9px}#telegramLogin{width:100%;margin-top:10px;background:#252a2e}
 #licenseCode{min-width:0;flex:1;background:#080A0B;color:white;border:1px solid #343a3e;border-radius:7px;padding:10px}
 #licenseForm button{white-space:nowrap}
 #state{margin:14px 0;color:#6CA9D4;line-height:1.45}
@@ -36,6 +36,7 @@ button:disabled{opacity:.5;cursor:wait}
 <p>Поиск публикаций и генерация AI-комментариев</p>
 <div id="license">
   <div id="licenseStatus">Проверяем доступ...</div>
+  <button id="telegramLogin" type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>
   <form id="licenseForm">
     <input id="licenseCode" type="text" placeholder="Промокод" autocomplete="off">
     <button id="activate" type="submit">АКТИВИРОВАТЬ</button>
