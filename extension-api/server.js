@@ -174,14 +174,13 @@ app.get("/telegram/login", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self' https://telegram.org https://oauth.telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://oauth.telegram.org; frame-src https://oauth.telegram.org https://telegram.org; child-src https://oauth.telegram.org; img-src data: https:; base-uri 'none'; form-action 'none'");
   res.type("html").send(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FERIXDI Threads — Telegram</title>
 <style>body{margin:0;background:#080A0B;color:#fff;font:16px Arial;display:grid;min-height:100vh;place-items:center}.box{max-width:420px;padding:28px;text-align:center}p{color:#aaa;line-height:1.5}#status{margin-top:22px;color:#6CA9D4}</style></head>
 <body><main class="box"><h2>Подтверждение Telegram</h2><p>Войдите через Telegram, чтобы привязать доступ к вашему аккаунту. Пароль и код входа Telegram не передаются расширению.</p>
-<div id="widget"></div><div id="status">Ожидаем подтверждение...</div></main>
+<div id="widget"><script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="${TELEGRAM_BOT_USERNAME}" data-size="large" data-userpic="false" data-onauth="onTelegramAuth(user)" data-request-access="write" onerror="document.getElementById('status').textContent='Не удалось загрузить кнопку Telegram. Обновите страницу или попробуйте другой браузер.'"></script></div><div id="status">Ожидаем подтверждение...</div></main>
 <script>const state=${JSON.stringify(state)};function onTelegramAuth(user){document.getElementById("status").textContent="Проверяем аккаунт...";fetch("/api/telegram/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({state,user})}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Ошибка проверки");return d;}).then(()=>{document.getElementById("status").textContent="Telegram подтверждён. Вернитесь в расширение и нажмите «Активировать».";}).catch(e=>{document.getElementById("status").textContent=e.message;});}window.onTelegramAuth=onTelegramAuth;</script>
-<script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="${TELEGRAM_BOT_USERNAME}" data-size="large" data-userpic="false" data-onauth="onTelegramAuth(user)" data-request-access="write"></script>
 </body></html>`);
 });
 
