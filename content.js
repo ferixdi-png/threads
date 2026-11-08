@@ -409,26 +409,30 @@
         throw new Error("Текст в поле ответа изменился после проверки. Отправка отменена.");
       }
 
-      // Кнопка публикации ищется только внутри контейнера именно этого редактора.
-      let composer = field.parentElement;
-      let publishButtons = [];
-      for (let depth = 0; composer && depth <= 12; depth++, composer = composer.parentElement) {
-        publishButtons = [...composer.querySelectorAll('[role="button"],button')]
-          .filter(button => isVisible(button) &&
-            normalize(button.innerText) === "Опубликовать" &&
-            button.getAttribute("aria-disabled") !== "true" &&
-            !button.disabled);
-        if (publishButtons.length === 1) break;
-        if (publishButtons.length > 1) break;
-      }
-      if (publishButtons.length !== 1) {
-        throw new Error("Кнопка «Опубликовать» не найдена однозначно рядом с полем ответа.");
-      }
+      // Отправляем ответ клавишей Enter, как в локальном сценарии.
+      // Не ищем кнопку публикации: её DOM-положение меняется между версиями Threads.
+      field.focus();
+      const sendStartedAt = Date.now();
+      field.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      }));
+      field.dispatchEvent(new KeyboardEvent("keyup", {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      }));
+      automationLog("Ответ отправлен клавишей Enter. Проверяем публикацию и выдерживаем защитную паузу 15 секунд.");
 
-      publishButtons[0].click();
-
-      // Успех фиксируется только после исчезновения редактора с нашим текстом
-      // и появления опубликованного текста в DOM страницы.
+      // Ищем подтверждение, но даже если Threads подтвердил ответ раньше,
+      // не возвращаемся к ленте до истечения полных 15 секунд после Enter.
       let confirmed = false;
       for (let i = 0; i < 30; i++) {
         await wait(500);
@@ -442,10 +446,12 @@
         }
       }
       if (!confirmed) {
-        throw new Error("Threads не подтвердил публикацию за 15 секунд. Проверь ответ вручную и не запускай повторную отправку.");
+        throw new Error("После Enter Threads не подтвердил публикацию за 15 секунд. Проверь ответ вручную: повторная отправка заблокирована.");
       }
+      const remainingSafetyWait = Math.max(0, 15000 - (Date.now() - sendStartedAt));
+      if (remainingSafetyWait > 0) await wait(remainingSafetyWait);
 
-      return { success: true, confirmed: true };
+      return { success: true, confirmed: true, waitedAfterSendMs: Date.now() - sendStartedAt };
     } finally {
       // Возвращаемся к исходной ленте в той же вкладке, чтобы следующий
       // кандидат обрабатывался в прежнем контексте. Не открываем новые вкладки.
@@ -468,6 +474,7 @@
     if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Предыдущий цикл ещё выполняется — новый пропущен"); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
     try {
+      await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt: Date.now() });
       const settings = await chrome.storage.local.get({
         commentsPerCycle: 1,
         intervalMin: 30,
@@ -598,6 +605,11 @@
       automationLog("Итог цикла: найдено " + scan.found + ", опубликовано " + sent + ", пропущено " + skipped + ", ошибок " + errors);
       return summary;
     } finally {
+      try {
+        await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+      } catch (error) {
+        console.warn("FERIXDI: не удалось сбросить статус рабочего цикла", error);
+      }
       globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
     }
   }
