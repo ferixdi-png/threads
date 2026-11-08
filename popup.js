@@ -108,10 +108,6 @@ document.getElementById("openThreads").addEventListener("click", async event => 
   }
 });
 
-document.getElementById("settings").addEventListener("click", () => {
-  chrome.runtime.openOptionsPage();
-});
-
 async function refreshAutomationStatus() {
   const node = document.getElementById("automationState");
   try {
