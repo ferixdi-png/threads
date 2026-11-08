@@ -380,11 +380,17 @@ app.post("/api/generate", auth, async (req, res) => {
       .replace(/\s+/g, " ")
       .trim();
 
-    // Убираем точное дублирование одного и того же комментария целиком.
-    if (comment.length % 2 === 0) {
-      const half = comment.length / 2;
-      if (comment.slice(0, half) === comment.slice(half)) {
-        comment = comment.slice(0, half).trim();
+    // Убираем повтор всего комментария, даже если модель изменила пробелы/переносы.
+    const commentWords = comment.split(/\s+/).filter(Boolean);
+    if (commentWords.length >= 2 && commentWords.length % 2 === 0) {
+      const halfWords = commentWords.length / 2;
+      const normalizeWords = words => words
+        .map(word => word.toLocaleLowerCase("ru-RU").replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, ""))
+        .join(" ");
+      if (normalizeWords(commentWords.slice(0, halfWords)) ===
+          normalizeWords(commentWords.slice(halfWords))) {
+        comment = commentWords.slice(0, halfWords).join(" ").trim();
+        console.log("Duplicate generated comment removed");
       }
     }
 
