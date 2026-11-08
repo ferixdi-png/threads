@@ -294,6 +294,8 @@ const BASE_INSTRUCTIONS = `Ты — внимательный и харизмат
 app.post("/api/generate", auth, async (req, res) => {
   const postText = String(req.body?.postText || "").trim().slice(0, 5000);
   const customPrompt = String(req.body?.customPrompt || "").trim().slice(0, 8000);
+  const prefersShort = /коротк|кратк|лаконич|без\s+воды/i.test(customPrompt);
+  const maxCommentLength = prefersShort ? 180 : 500;
 
   if (postText.length < 10) {
     return res.status(400).json({
@@ -324,7 +326,13 @@ app.post("/api/generate", auth, async (req, res) => {
 - Не называй Sora, Veo, Runway, Kling или другие инструменты видеоредакторами и не приписывай им конкретные возможности, если не уверен, что это соответствует их актуальному состоянию на указанную дату. Различай генератор видео, модель и видеоредактор.
 - Не утверждай, что инструмент сейчас доступен, поддерживает функцию или имеет определённую цену, если у тебя нет надёжного актуального подтверждения. Не выдумывай свежие обновления и даты.
 - Если публикация содержит устаревшее утверждение, не повторяй его как факт. Если актуальность нельзя установить, отвечай без спорной конкретики или верни category="skip".
-- Комментарий должен звучать естественно для текущего дня, а не как пересказ старой статьи или устаревшего обзора.`,
+- Комментарий должен звучать естественно для текущего дня, а не как пересказ старой статьи или устаревшего обзора.` +
+          (customPrompt
+            ? `\n\nПРИОРИТЕТ ПОЛЬЗОВАТЕЛЬСКОГО СТИЛЯ: обязательно выполни следующую инструкцию по тону и подаче. Она важнее стандартного нейтрального стиля базового промпта, но не отменяет требования точности, безопасности, релевантности и отсутствия ссылок:\n${customPrompt}\nНе смягчай заданный пользователем тон и не превращай короткий ответ в длинное экспертное объяснение.`
+            : "") +
+          (prefersShort
+            ? "\n\nОБЯЗАТЕЛЬНЫЙ ФОРМАТ КОРОТКОГО ОТВЕТА: максимум 180 символов с пробелами; обычно одно короткое предложение, максимум два. Пиши резко, уверенно и по делу, без вступления, пересказа публикации, общих советов и лишних пояснений."
+            : ""),
         input: `Оцени публикацию Threads и подготовь комментарий:\n\n${postText}`
       }),
       signal: AbortSignal.timeout(90_000)
@@ -401,11 +409,22 @@ app.post("/api/generate", auth, async (req, res) => {
       }
     }
 
-    // Жёсткий лимит Threads: не более 500 символов.
-    if (comment.length > 500) {
-      const shortened = comment.slice(0, 500);
+    // Лимит зависит от явно заданного стиля: короткие промпты ограничиваем 180 символами.
+    if (comment.length > maxCommentLength) {
+      const shortened = comment.slice(0, maxCommentLength);
+      const sentenceEnd = Math.max(
+        shortened.lastIndexOf("."),
+        shortened.lastIndexOf("!"),
+        shortened.lastIndexOf("?")
+      );
       const lastSpace = shortened.lastIndexOf(" ");
-      comment = shortened.slice(0, lastSpace >= 400 ? lastSpace : 500).trim();
+      const cutAt = sentenceEnd >= Math.floor(maxCommentLength * 0.55)
+        ? sentenceEnd + 1
+        : lastSpace >= Math.floor(maxCommentLength * 0.55)
+          ? lastSpace
+          : maxCommentLength;
+      comment = shortened.slice(0, cutAt).trim();
+      console.log("Comment shortened to style limit", maxCommentLength);
     }
 
     if (!["expert", "humor", "advice", "skip"].includes(category)) {
