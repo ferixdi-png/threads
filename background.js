@@ -321,9 +321,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === "FERIXDI_GENERATE") {
       const profileKeys = [
         "accountNiche", "accountActivity", "accountAudience", "accountOffer",
-        "accountTopics", "selfPromoRules", "accountVoice", "accountAvoid"
+        "accountTopics", "selfPromoRules", "accountVoice", "accountAvoid",
+        "responseTone", "responseLength", "responseEmoji"
       ];
-      const saved = await chrome.storage.local.get(["licenseToken", "prompt", ...profileKeys]);
+      const saved = await chrome.storage.local.get(["licenseToken", "prompt", "accountLinks", ...profileKeys]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
 
       const profileLabels = {
@@ -332,33 +333,82 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         accountAudience: "Целевая аудитория",
         accountOffer: "Продукт или услуга",
         accountTopics: "Темы реальной компетенции",
-        selfPromoRules: "Правила уместной самопрезентации",
+        selfPromoRules: "Когда и как уместно рассказывать о владельце аккаунта",
         accountVoice: "Голос и манера аккаунта",
-        accountAvoid: "Запреты и ограничения"
+        accountAvoid: "Что запрещено говорить от имени владельца",
+        responseTone: "Выбранный стиль ответа",
+        responseLength: "Максимальная длина — ",
+        responseEmoji: "Правило использования эмодзи"
       };
       const profileLines = profileKeys
         .map(key => {
-          const value = String(saved[key] || "").trim().slice(0, 700);
-          return value ? profileLabels[key] + ": " + value : "";
+          const raw = String(saved[key] || "").trim().slice(0, 700);
+          if (!raw) return "";
+          if (key === "responseLength") return "Максимальная длина — " + Math.max(180, Math.min(450, Number(raw) || 300)) + " символов";
+          const valueMap = {
+            responseTone: {
+              natural: "естественный разговорный",
+              expert: "экспертный, уверенный и по делу",
+              friendly: "дружелюбный и тёплый",
+              bold: "смелый, уверенный, с лёгкой дерзостью",
+              humor: "с юмором и иронией, когда уместно"
+            },
+            responseEmoji: {
+              natural: "использовать только если подходят по смыслу",
+              none: "не использовать эмодзи",
+              one: "не больше одного эмодзи",
+              two: "не больше двух эмодзи"
+            }
+          };
+          const value = valueMap[key]?.[raw] || raw;
+          return profileLabels[key] + ": " + value;
         })
         .filter(Boolean);
+
       const profileContext = profileLines.length
         ? [
-            "ПЕРСОНАЛЬНЫЙ КОНТЕКСТ ВЛАДЕЛЬЦА АККАУНТА",
-            "Используй эти сведения как факты о владельце аккаунта. Не додумывай отсутствующие сведения и не выдавай предположения за личный опыт.",
-            "Учитывай сферу и компетенции при выборе релевантных публикаций и формулировке комментариев.",
-            "САМОПРЕЗЕНТАЦИЯ: упоминай деятельность, продукт или услугу только при прямой уместной связи с темой публикации или когда автор просит рассказать о себе, порекомендовать специалиста или поделиться решением. Сначала дай самостоятельную пользу по теме, затем при необходимости упомяни предложение естественно и без навязчивой рекламы. Не вставляй рекламу в каждый комментарий и не перехватывай чужую дискуссию.",
+            "ПЕРСОНАЛЬНЫЙ ПРОФИЛЬ И НАСТРОЙКИ ВЛАДЕЛЬЦА",
+            "Заполненные сведения описывают именно владельца этого аккаунта. Используй их как факты, не додумывай отсутствующее.",
+            "Если профиль заполнен, адаптируй выбор тем, примеры, тон и самопрезентацию к нему, а не к абстрактному среднему пользователю.",
+            "Конкретные настройки профиля и параметры конструктора имеют приоритет над общими примерами и пожеланиями стандартного промпта. Не нарушай точность, не выдумывай факты и не игнорируй запреты владельца.",
+            "Самопрезентация разрешена только при соответствии указанным владельцем условиям. Сначала полезный ответ, затем короткое упоминание по делу.",
             ...profileLines
-          ].join("\n").slice(0, 3000)
-        : "";
+          ].join("\n").slice(0, 4200)
+        : "Персональный профиль не заполнен. Не придумывай профессию, услуги, аудиторию, опыт или результаты владельца.";
+
+      const socialLinks = String(saved.accountLinks || "")
+        .split(/\r?\n/)
+        .map(line => {
+          const parts = line.split("|").map(part => part.trim());
+          if (parts.length < 3) return null;
+          const [name, rawUrl, condition] = parts;
+          try {
+            const parsed = new URL(rawUrl);
+            if (parsed.protocol !== "https:" || !name || !condition || rawUrl.length > 300) return null;
+            return { name: name.slice(0, 60), url: rawUrl, condition: condition.slice(0, 300) };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+        .slice(0, 10);
+
+      const linkInstructions = socialLinks.length
+        ? "ССЫЛКИ, КОТОРЫЕ ВЛАДЕЛЕЦ РАЗРЕШИЛ ИСПОЛЬЗОВАТЬ:\n" +
+          socialLinks.map(link => "- " + link.name + ": " + link.url + " | добавлять только если: " + link.condition).join("\n") +
+          "\nИспользуй только точный URL из этого списка. Условие каждой ссылки проверяй отдельно по смыслу публикации. Если условие не подходит или ссылка выглядит рекламой не к месту — не добавляй её. Не сокращай URL и не заменяй его другим."
+        : "Владелец не указал разрешённые ссылки. Не добавляй URL, ссылки или адреса соцсетей.";
+
       const customPrompt = [
         String(saved.prompt || ""),
-        profileContext ? "\n\n" + profileContext : ""
-      ].join("").slice(0, 8000);
+        profileContext,
+        linkInstructions
+      ].join("\n\n").slice(0, 10000);
 
       const data = await postJson("/api/generate", {
         postText: String(message.postText || ""),
-        customPrompt
+        customPrompt,
+        socialLinks
       }, saved.licenseToken);
       return { success: true, ...data };
     }
