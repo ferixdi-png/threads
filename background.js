@@ -15,6 +15,14 @@ const DEFAULTS = {
   skipPostsWithMedia: true,
   stopWords: "",
   seoWords: "",
+  accountNiche: "",
+  accountActivity: "",
+  accountAudience: "",
+  accountOffer: "",
+  accountTopics: "",
+  selfPromoRules: "",
+  accountVoice: "",
+  accountAvoid: "",
   prompt: ""
 };
 
@@ -213,11 +221,46 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_GENERATE") {
-      const saved = await chrome.storage.local.get(["licenseToken", "prompt"]);
+      const profileKeys = [
+        "accountNiche", "accountActivity", "accountAudience", "accountOffer",
+        "accountTopics", "selfPromoRules", "accountVoice", "accountAvoid"
+      ];
+      const saved = await chrome.storage.local.get(["licenseToken", "prompt", ...profileKeys]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
+
+      const profileLabels = {
+        accountNiche: "Сфера и ниша",
+        accountActivity: "Чем занимается владелец аккаунта",
+        accountAudience: "Целевая аудитория",
+        accountOffer: "Продукт или услуга",
+        accountTopics: "Темы реальной компетенции",
+        selfPromoRules: "Правила уместной самопрезентации",
+        accountVoice: "Голос и манера аккаунта",
+        accountAvoid: "Запреты и ограничения"
+      };
+      const profileLines = profileKeys
+        .map(key => {
+          const value = String(saved[key] || "").trim().slice(0, 700);
+          return value ? profileLabels[key] + ": " + value : "";
+        })
+        .filter(Boolean);
+      const profileContext = profileLines.length
+        ? [
+            "ПЕРСОНАЛЬНЫЙ КОНТЕКСТ ВЛАДЕЛЬЦА АККАУНТА",
+            "Используй эти сведения как факты о владельце аккаунта. Не додумывай отсутствующие сведения и не выдавай предположения за личный опыт.",
+            "Учитывай сферу и компетенции при выборе релевантных публикаций и формулировке комментариев.",
+            "САМОПРЕЗЕНТАЦИЯ: упоминай деятельность, продукт или услугу только при прямой уместной связи с темой публикации или когда автор просит рассказать о себе, порекомендовать специалиста или поделиться решением. Сначала дай самостоятельную пользу по теме, затем при необходимости упомяни предложение естественно и без навязчивой рекламы. Не вставляй рекламу в каждый комментарий и не перехватывай чужую дискуссию.",
+            ...profileLines
+          ].join("\\n")
+        : "";
+      const customPrompt = [
+        String(saved.prompt || ""),
+        profileContext ? "\\n\\n" + profileContext : ""
+      ].join("").slice(0, 8000);
+
       const data = await postJson("/api/generate", {
         postText: String(message.postText || ""),
-        customPrompt: String(saved.prompt || "")
+        customPrompt
       }, saved.licenseToken);
       return { success: true, ...data };
     }
