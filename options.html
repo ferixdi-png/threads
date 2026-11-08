@@ -24,6 +24,7 @@ button:hover{background:#a8193c}
 .switch{display:flex;align-items:center;gap:10px}
 .switch input{width:auto}
 .choice-heading{margin:20px 0 10px;color:#fff;font-weight:bold}
+.profile-hint{margin:10px 0;padding:12px;background:#0b0e10;border-left:3px solid #6CA9D4;border-radius:6px;color:#c8d4dc;font-size:12px;line-height:1.55}
 .choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0 14px}
 .choice{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px;background:#0b0e10;border:1px solid #292d30;border-radius:8px;cursor:pointer}
 .choice input{width:auto;margin:2px 0 0;accent-color:#C41F48;flex:0 0 auto}
@@ -121,7 +122,8 @@ small{color:#888}
 <option value="agency">Агентство или команда</option>
 <option value="other">Другое</option>
 </select>
-<small>Подсказка: выберите ближайший вариант. Например, если продаёте настройку рекламы — «Услуги»; если продаёте курс — «Экспертность и обучение»; если у вас приложение — «Цифровой продукт».</small>
+<div id="profileTypeHint" class="profile-hint">Пример для услуг: ниша — «ремонт квартир в Казани»; деятельность — «делаю ремонт под ключ»; аудитория — «владельцы квартир в новостройках»; предложение — «дизайн и ремонт под ключ».</div>
+<small>Выберите ближайший вариант. Ниже появится пример, как заполнить профиль именно для такого типа деятельности.</small>
 <label for="accountMainGoal">Какой результат вам важнее?</label>
 <select id="accountMainGoal">
 <option value="clients">Находить потенциальных клиентов</option>
