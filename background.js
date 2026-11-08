@@ -322,7 +322,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const profileKeys = [
         "accountNiche", "accountActivity", "accountAudience", "accountOffer",
         "accountTopics", "selfPromoRules", "accountVoice", "accountAvoid",
-        "responseTone", "responseLength", "responseEmoji"
+        "profileType", "accountMainGoal", "responseTone", "responseLength",
+        "useCapsWord", "useEmoji", "useExclamation", "useQuestionEnding",
+        "useFirstPerson", "useInformalAddress", "useShortSentences", "useLineBreaks",
+        "useLightHumor", "useProfessionalTerms", "useSoftCTA", "allowSelfPromotion",
+        "avoidComplimentOpeners", "avoidCliches", "varyOpenings", "avoidHashtags"
       ];
       const saved = await chrome.storage.local.get(["licenseToken", "prompt", "accountLinks", ...profileKeys]);
       if (!saved.licenseToken) throw new Error("Сначала активируйте доступ");
@@ -336,9 +340,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         selfPromoRules: "Когда и как уместно рассказывать о владельце аккаунта",
         accountVoice: "Голос и манера аккаунта",
         accountAvoid: "Что запрещено говорить от имени владельца",
+        profileType: "Тип продукта или деятельности",
+        accountMainGoal: "Главная цель аккаунта",
         responseTone: "Выбранный стиль ответа",
-        responseLength: "Максимальная длина — ",
-        responseEmoji: "Правило использования эмодзи"
+        responseLength: "Максимальная длина — "
       };
       const profileLines = profileKeys
         .map(key => {
@@ -346,6 +351,25 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (!raw) return "";
           if (key === "responseLength") return "Максимальная длина — " + Math.max(180, Math.min(450, Number(raw) || 300)) + " символов";
           const valueMap = {
+            profileType: {
+              service: "услуги или работа специалиста",
+              expert: "экспертность, консультации или обучение",
+              product: "физический товар или бренд",
+              digital: "цифровой продукт, сервис или приложение",
+              local: "локальный бизнес или точка продаж",
+              creator: "блог, медиа или личный бренд",
+              agency: "агентство или команда",
+              other: "другая деятельность"
+            },
+            accountMainGoal: {
+              clients: "находить потенциальных клиентов",
+              consultations: "получать заявки на консультации",
+              sales: "продавать продукт или услугу",
+              community: "развивать сообщество и узнаваемость",
+              traffic: "переводить людей на сайт или площадку",
+              reputation: "показывать экспертность и укреплять доверие",
+              none: "участвовать в обсуждениях без прямой цели продвижения"
+            }
             responseTone: {
               natural: "естественный разговорный",
               expert: "экспертный, уверенный и по делу",
@@ -353,22 +377,42 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
               bold: "смелый, уверенный, с лёгкой дерзостью",
               humor: "с юмором и иронией, когда уместно"
             },
-            responseEmoji: {
-              natural: "использовать только если подходят по смыслу",
-              none: "не использовать эмодзи",
-              one: "не больше одного эмодзи",
-              two: "не больше двух эмодзи"
-            }
           };
           const value = valueMap[key]?.[raw] || raw;
           return profileLabels[key] + ": " + value;
         })
         .filter(Boolean);
 
+      const checkboxRules = [
+        ["useCapsWord", "Выделяй максимум одно смысловое слово ЗАГЛАВНЫМИ буквами, если это естественно."],
+        ["useEmoji", "Можно использовать не больше одного уместного эмодзи; не вставляй его механически."],
+        ["useExclamation", "Допускается один восклицательный знак, если эмоция действительно этого требует; никогда не используй несколько подряд."],
+        ["useQuestionEnding", "Иногда заверши ответ коротким вопросом, только если он естественно продолжает разговор и не выглядит способом искусственно получить реакцию."],
+        ["useFirstPerson", "Можно использовать первое лицо для мнения или позиции, но никогда не выдумывай личный опыт, действия, клиентов или результаты."],
+        ["useInformalAddress", "Обращайся к автору на «ты», если это уместно в контексте и не звучит фамильярно."],
+        ["useShortSentences", "Предпочитай короткие, ясные предложения и избегай перегруженных конструкций."],
+        ["useLineBreaks", "В длинном комментарии можно разделить разные мысли переносом строки; короткий комментарий оставляй одним абзацем."],
+        ["useLightHumor", "Добавляй лёгкий доброжелательный юмор только если он подходит теме; не шути о боли, кризисе или серьёзных проблемах автора."],
+        ["useProfessionalTerms", "Используй точные профессиональные термины из ниши владельца, если аудитория их поймёт; не перегружай ответ жаргоном."],
+        ["useSoftCTA", "Можно предложить один ненавязчивый следующий шаг только при прямой связи с вопросом автора; не добавляй шаблонные призывы написать или подписаться."],
+        ["allowSelfPromotion", "Самопрезентация разрешена только при точном совпадении с условиями владельца из поля правил самопрезентации. Если поле пустое или ситуация не подходит — не рекламируй владельца."],
+        ["avoidComplimentOpeners", "Не начинай комментарий с комплимента, похвалы или пустого согласия; сразу переходи к содержательной мысли."],
+        ["avoidCliches", "Исключай шаблонные фразы и канцелярские обороты; формулируй конкретно и естественно."],
+        ["varyOpenings", "Меняй структуру и первые слова комментариев; не повторяй один и тот же шаблон в соседних ответах."],
+        ["avoidHashtags", "Не добавляй хештеги."]
+      ];
+      const enabledCheckboxRules = checkboxRules
+        .filter(([key]) => Boolean(saved[key]))
+        .map(([, rule]) => "- " + rule);
+      const checkboxContext = enabledCheckboxRules.length
+        ? "ВЫБРАННЫЕ ПОЛЬЗОВАТЕЛЕМ ПРАВИЛА ОФОРМЛЕНИЯ:\n" + enabledCheckboxRules.join("\n")
+        : "Дополнительные правила оформления не выбраны. Используй естественный нейтральный стиль.";
+
       const profileContext = profileLines.length
         ? [
             "ПЕРСОНАЛЬНЫЙ ПРОФИЛЬ И НАСТРОЙКИ ВЛАДЕЛЬЦА",
             "Заполненные сведения описывают именно владельца этого аккаунта. Используй их как факты, не додумывай отсутствующее.",
+            "Тип деятельности и главная цель помогают выбрать уместный контекст, но не превращают каждый комментарий в рекламу.",
             "Если профиль заполнен, адаптируй выбор тем, примеры, тон и самопрезентацию к нему, а не к абстрактному среднему пользователю.",
             "Конкретные настройки профиля и параметры конструктора имеют приоритет над общими примерами и пожеланиями стандартного промпта. Не нарушай точность, не выдумывай факты и не игнорируй запреты владельца.",
             "Самопрезентация разрешена только при соответствии указанным владельцем условиям. Сначала полезный ответ, затем короткое упоминание по делу.",
@@ -403,6 +447,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const customPrompt = [
         String(saved.prompt || ""),
         profileContext,
+        checkboxContext,
         linkInstructions
       ].join("\n\n").slice(0, 10000);
 
