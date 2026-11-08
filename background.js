@@ -133,7 +133,16 @@ async function runCycleInActiveThreadsTab() {
       await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
       return { success: false, stopped: true };
     }
-    await writeAutomationLog("Вкладка Threads обновлена. Подключаем скрипт автоматизации");
+    // После status=complete Threads ещё гидратирует React-ленту.
+    // Выдерживаем паузу как в локальном приложении до подключения сканера.
+    await writeAutomationLog("Страница Threads загружена. Ждём 5 секунд восстановления ленты");
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const afterWarmup = await chrome.storage.local.get("automationRunning");
+    if (!afterWarmup.automationRunning) {
+      await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+      return { success: false, stopped: true };
+    }
+    await writeAutomationLog("Пауза после обновления завершена. Подключаем скрипт автоматизации");
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
     const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
