@@ -15,6 +15,9 @@ h2{font-size:16px;margin:0 0 18px}
 label{display:block;color:#ccc;margin:14px 0 7px}
 input,textarea{width:100%;background:#080A0B;color:#fff;border:1px solid #343a3e;border-radius:7px;padding:11px;font:14px Arial}
 textarea{min-height:90px;resize:vertical}
+.seo-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.seo-actions button{padding:10px 13px;font-size:12px}
+#seoExpandStatus{color:#6CA9D4;font-size:12px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 button{background:#C41F48;color:#fff;border:0;border-radius:8px;padding:13px 22px;font-weight:bold;cursor:pointer}
 button:hover{background:#a8193c}
@@ -51,7 +54,9 @@ small{color:#888}
 <label for="stopWords">Стоп-слова (каждое с новой строки)</label><small>Список исключений: если в тексте публикации найдено хотя бы одно указанное слово или выражение, она пропускается. Добавляйте сюда темы, с которыми не хотите связываться, например «розыгрыш», «ставки», «вакансия». Каждое слово или выражение указывайте с новой строки. Оставьте поле пустым, если исключения не нужны.</small>
 <textarea id="stopWords" placeholder="пример&#10;нежелательная тема"></textarea>
 <label for="seoWords">SEO-слова и ключевые темы</label><small>Это фильтр по вашей теме: публикация должна содержать хотя бы одно слово или выражение из списка. Например, для AI-тематики укажите «ии», «нейросети», «генерация», «ai». Слова разделяются переносом строки, запятой или точкой с запятой. Короткие аббревиатуры «ии» и «ai» ищутся как отдельные слова, а не как часть случайных слов вроде daily или paid. Если поле заполнено, публикации без совпадений будут пропущены. Пустое поле отключает фильтр.</small>
-<textarea id="seoWords" placeholder="маркетинг&#10;бизнес&#10;нейросети"></textarea>
+<textarea id="seoWords" placeholder="ии&#10;нейросети&#10;генерация&#10;ai"></textarea>
+<div class="seo-actions"><button id="expandSeo" type="button">РАСШИРИТЬ СПИСОК SEO-СЛОВ</button><span id="seoExpandStatus">AI подберёт тематические синонимы и близкие запросы</span></div>
+<small>Введите несколько исходных слов и нажмите кнопку. Проверьте предложенные варианты, удалите лишнее и сохраните настройки. Новые слова не добавляются без вашего подтверждения.</small>
 </section>
 
 
