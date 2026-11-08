@@ -118,6 +118,8 @@ async function automationAction(type, button, label) {
     if (!result?.success) throw new Error(result?.error || "Не удалось изменить состояние");
     if (type === "FERIXDI_AUTOMATION_START" && result.cycle?.started) {
       state.textContent = "Автоматизация запущена · первый цикл выполняется";
+    } else if (type === "FERIXDI_AUTOMATION_START" && result.cycle?.retryScheduled) {
+      state.textContent = "Автоматизация активна · произошла ошибка, повторим подключение и поиск автоматически";
     } else if (type === "FERIXDI_AUTOMATION_START" && result.cycle?.busy) {
       state.textContent = "Рабочий цикл уже выполняется";
     } else {
