@@ -242,12 +242,12 @@ app.post("/api/activate", async (req, res) => {
     const installationHash = sha(installationId);
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [installationHash]);
     const existing = await client.query("SELECT expires_at,revoked FROM licenses WHERE installation_hash=$1 FOR UPDATE", [installationHash]);
-    if (existing.rowCount) {
+    if (existing.rowCount && existing.rows[0].revoked) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
+    }
+    if (existing.rowCount && new Date(existing.rows[0].expires_at) > new Date()) {
       const row = existing.rows[0];
-      if (row.revoked || new Date(row.expires_at) <= new Date()) {
-        await client.query("ROLLBACK");
-        return res.status(403).json({ error: "Срок доступа истёк. Обратитесь в поддержку" });
-      }
       await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
       await client.query("COMMIT");
       const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
@@ -267,7 +267,17 @@ app.post("/api/activate", async (req, res) => {
     }
     const activatedAt = new Date();
     const expiresAt = new Date(activatedAt.getTime() + Number(promo.rows[0].duration_hours) * 3600000);
-    await client.query("INSERT INTO licenses(installation_hash,promo_code_hash,activated_at,expires_at) VALUES($1,$2,$3,$4)", [installationHash, sha(code), activatedAt, expiresAt]);
+    if (existing.rowCount) {
+      await client.query(
+        "UPDATE licenses SET promo_code_hash=$2,activated_at=$3,expires_at=$4,revoked=FALSE WHERE installation_hash=$1",
+        [installationHash, sha(code), activatedAt, expiresAt]
+      );
+    } else {
+      await client.query(
+        "INSERT INTO licenses(installation_hash,promo_code_hash,activated_at,expires_at) VALUES($1,$2,$3,$4)",
+        [installationHash, sha(code), activatedAt, expiresAt]
+      );
+    }
     await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
     await client.query("COMMIT");
     const token = jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: Math.max(60, Math.floor((expiresAt - activatedAt) / 1000)) });
