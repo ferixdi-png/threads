@@ -7,6 +7,8 @@ const DEFAULTS = {
   publishedHistory: [],
   skippedHistory: [],
   uncertainHistory: [],
+  cycleInProgress: false,
+  cycleStartedAt: 0,
   commentsPerCycle: 2,
   intervalMin: 30,
   minimumTextLength: 35,
@@ -107,16 +109,30 @@ async function reloadThreadsTab(tabId) {
 
 async function runCycleInActiveThreadsTab() {
   await writeAutomationLog("Проверяем активную вкладку Threads");
-  const state = await chrome.storage.local.get("automationRunning");
+  const state = await chrome.storage.local.get(["automationRunning", "cycleInProgress", "cycleStartedAt"]);
   if (!state.automationRunning) return { success: false, stopped: true };
+  if (state.cycleInProgress) {
+    const age = Date.now() - Number(state.cycleStartedAt || 0);
+    if (age < 30 * 60 * 1000) {
+      await writeAutomationLog("Предыдущий цикл ещё выполняется — не перезагружаем Threads и пропускаем этот интервал");
+      return { success: true, busy: true };
+    }
+    await writeAutomationLog("Обнаружен зависший статус цикла старше 30 минут. Сбрасываем его и восстанавливаем работу.", "error");
+    await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+  }
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
     throw new Error("Откройте Threads в активной вкладке браузера и нажмите «Запустить» ещё раз.");
   }
+  await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt: Date.now() });
+  let handedOffToContent = false;
   try {
     await reloadThreadsTab(tab.id);
     const afterReload = await chrome.storage.local.get("automationRunning");
-    if (!afterReload.automationRunning) return { success: false, stopped: true };
+    if (!afterReload.automationRunning) {
+      await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+      return { success: false, stopped: true };
+    }
     await writeAutomationLog("Вкладка Threads обновлена. Подключаем скрипт автоматизации");
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
@@ -125,9 +141,16 @@ async function runCycleInActiveThreadsTab() {
     if (!result?.success && !result?.busy && !result?.stopped) {
       throw new Error(result?.error || "Не удалось выполнить цикл автоматизации.");
     }
-    console.info("FERIXDI: цикл завершён", result);
+    handedOffToContent = Boolean(result?.started || result?.busy);
+    if (result?.stopped) {
+      await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+    }
+    console.info("FERIXDI: цикл запущен", result);
     return result;
   } catch (error) {
+    if (!handedOffToContent) {
+      await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+    }
     await writeAutomationLog("ОШИБКА запуска цикла: " + String(error?.message || error), "error");
     console.warn("FERIXDI: не удалось выполнить цикл в Threads", error);
     throw error;
