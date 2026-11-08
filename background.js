@@ -66,28 +66,32 @@ async function scheduleAutomation() {
 
 async function runCycleInActiveThreadsTab() {
   const state = await chrome.storage.local.get("automationRunning");
-  if (!state.automationRunning) return;
+  if (!state.automationRunning) return { success: false, stopped: true };
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
-    console.warn("FERIXDI: откройте Threads в активной вкладке — цикл пропущен");
-    return;
+    throw new Error("Откройте Threads в активной вкладке браузера и нажмите «Запустить» ещё раз.");
   }
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
     if (!result?.success && !result?.busy && !result?.stopped) {
-      console.warn("FERIXDI: цикл завершился с ошибкой", result?.error || result);
-    } else {
-      console.info("FERIXDI: цикл завершён", result);
+      throw new Error(result?.error || "Не удалось выполнить цикл автоматизации.");
     }
+    console.info("FERIXDI: цикл завершён", result);
+    return result;
   } catch (error) {
     console.warn("FERIXDI: не удалось выполнить цикл в Threads", error);
+    throw error;
   }
 }
 
 chrome.alarms.onAlarm.addListener(async alarm => {
   if (alarm.name !== AUTOMATION_ALARM) return;
-  await runCycleInActiveThreadsTab();
+  try {
+    await runCycleInActiveThreadsTab();
+  } catch (error) {
+    console.warn("FERIXDI scheduled cycle:", error);
+  }
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -157,8 +161,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         automationState: "running"
       });
       await scheduleAutomation();
-      await runCycleInActiveThreadsTab();
-      return { success: true, state: "running" };
+      try {
+        const cycle = await runCycleInActiveThreadsTab();
+        return { success: true, state: "running", cycle };
+      } catch (error) {
+        await chrome.storage.local.set({
+          automationRunning: false,
+          automationState: "stopped"
+        });
+        await chrome.alarms.clear(AUTOMATION_ALARM);
+        throw error;
+      }
     }
 
     if (message?.type === "FERIXDI_AUTOMATION_PAUSE") {
