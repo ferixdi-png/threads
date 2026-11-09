@@ -43,17 +43,32 @@ function formatDate(value) {
 async function refreshLicense() {
   try {
     const result = await send({ type: "FERIXDI_GET_LICENSE" });
-    if (result?.active) {
-      licenseStatus.textContent = `Доступ активен до: ${formatDate(result.expiresAt)}`;
+    if (result?.active && result.plan === "test") {
+      licenseStatus.textContent =
+        "БЕСПЛАТНЫЙ ТЕСТОВЫЙ ДОСТУП\n" +
+        "Подготовлено ответов сегодня: " + result.used + " из 20\n" +
+        "Осталось сегодня: " + result.remaining + "\n" +
+        "Интервал между ответами: 3 минуты\n" +
+        "Доступ до: " + formatDate(result.expiresAt);
+      licenseForm.hidden = true;
+      document.getElementById("telegramLogin").hidden = true;
+    } else if (result?.active && result.plan === "full") {
+      licenseStatus.textContent =
+        "ПОЛНЫЙ ДОСТУП FERIXDI\n" +
+        "Без внутренних лимитов на количество ответов в сутки и интервал\n" +
+        "Действует до: " + formatDate(result.expiresAt);
       licenseForm.hidden = true;
       document.getElementById("telegramLogin").hidden = true;
     } else {
-      licenseStatus.textContent = "Для генерации комментариев активируйте доступ";
+      licenseStatus.textContent =
+        "БЕСПЛАТНЫЙ ТЕСТОВЫЙ ДОСТУП\n" +
+        "20 ответов в сутки · интервал 3 минуты\n" +
+        "Войдите через Telegram и активируйте тестовый промокод";
       licenseForm.hidden = false;
       document.getElementById("telegramLogin").hidden = false;
     }
   } catch {
-    licenseStatus.textContent = "Не удалось проверить лицензию";
+    licenseStatus.textContent = "Не удалось проверить доступ. Проверьте подключение к серверу.";
   }
 }
 

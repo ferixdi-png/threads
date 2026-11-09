@@ -36,8 +36,10 @@ async function getInstallationId() {
   return installationId;
 }
 
-async function getJson(path) {
-  const response = await fetch(API_BASE_URL + path);
+async function getJson(path, token) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(API_BASE_URL + path, { headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || ("Ошибка сервера: " + response.status));
   return data;
@@ -84,12 +86,19 @@ function formatPause(seconds) {
 }
 
 async function scheduleAutomation() {
-  const settings = await chrome.storage.local.get({ intervalMin: 30, automationRunning: false });
+  const settings = await chrome.storage.local.get({
+    intervalMin: 30,
+    automationRunning: false,
+    licensePlan: "full"
+  });
   if (!settings.automationRunning) {
     await chrome.alarms.clear(AUTOMATION_ALARM);
     return;
   }
-  const seconds = Math.max(30, Number(settings.intervalMin) || 30);
+  const seconds = Math.max(
+    settings.licensePlan === "test" ? 180 : 30,
+    Number(settings.intervalMin) || 30
+  );
   await chrome.alarms.clear(AUTOMATION_ALARM);
   await chrome.alarms.create(AUTOMATION_ALARM, {
     delayInMinutes: seconds / 60
@@ -232,7 +241,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         data.licenseExpiresAt &&
         new Date(data.licenseExpiresAt).getTime() > Date.now()
       );
-      return { success: true, active, expiresAt: data.licenseExpiresAt || null };
+      if (!active) return { success: true, active: false, expiresAt: data.licenseExpiresAt || null };
+      const status = await getJson("/api/license/status", data.licenseToken);
+      await chrome.storage.local.set({ licensePlan: status.plan || "full" });
+      return { success: true, active: true, expiresAt: data.licenseExpiresAt, ...status };
     }
 
     if (message?.type === "FERIXDI_TELEGRAM_START") {
@@ -254,7 +266,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await chrome.storage.local.remove("telegramAuthState");
       await chrome.storage.local.set({
         licenseToken: data.token,
-        licenseExpiresAt: data.expiresAt
+        licenseExpiresAt: data.expiresAt,
+        licensePlan: data.plan || "full",
+        ...(data.plan === "test" ? { intervalMin: 180 } : {})
       });
       return { success: true, expiresAt: data.expiresAt };
     }
@@ -265,6 +279,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           new Date(saved.licenseExpiresAt).getTime() <= Date.now()) {
         throw new Error("Для запуска автоматизации сначала активируйте доступ.");
       }
+      const licenseStatus = await getJson("/api/license/status", saved.licenseToken);
+      await chrome.storage.local.set({ licensePlan: licenseStatus.plan || "full" });
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
         throw new Error("Откройте Threads в активной вкладке браузера.");

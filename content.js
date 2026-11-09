@@ -615,6 +615,7 @@
         commentsPerCycle: 1,
         intervalMin: 30,
         licenseToken: "",
+        licensePlan: "full",
         automationRunning: false,
         prompt: "",
         responseLength: 300
@@ -642,7 +643,8 @@
         ? configuredLength
         : declaredLength ? Number(declaredLength[1]) : (shortStyle ? 180 : 300);
       const maxCommentLength = Number.isFinite(requestedLength) ? Math.max(1, Math.min(500, requestedLength)) : 300;
-      const intervalMs = Math.max(30, Number(settings.intervalMin) || 30) * 1000;
+      const minimumIntervalSeconds = settings.licensePlan === "test" ? 180 : 30;
+      const intervalMs = Math.max(minimumIntervalSeconds, Number(settings.intervalMin) || 30) * 1000;
 
       for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
         const post = candidates[candidateIndex];

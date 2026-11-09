@@ -22,6 +22,8 @@ Render Blueprint generates `JWT_SECRET` and connects `DATABASE_URL` automaticall
 
 Durations are in days. Each installation is granted its own license period from its first successful activation. License state and expiry are stored in PostgreSQL; the extension only stores its installation ID and signed token.
 
+The 24-hour `ferixditest` code activates the free test tier: up to 20 generated replies per Moscow calendar day, with a minimum 3-minute interval between generated replies. These limits are enforced by the API. Codes longer than 24 hours, including `ferixdiuse30`, activate the full tier with no FERIXDI-imposed daily reply quota or mandatory reply interval. Threads' own platform rules and limits still apply.
+
 ## Local run
 
 Requires Node.js 20+ and a PostgreSQL database.

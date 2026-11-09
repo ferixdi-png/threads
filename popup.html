@@ -11,7 +11,9 @@ p,.muted{color:#999;font-size:12px}
 button{padding:11px 13px;background:#C41F48;color:#fff;border:0;border-radius:7px;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.5;cursor:wait}
 .secondary{background:#252a2e}
-#license{padding:12px;background:#111416;border:1px solid #292d30;border-radius:8px;margin:14px 0}
+#license{padding:12px;background:#111416;border:1px solid #292d30;border-radius:8px;margin:14px 0;white-space:pre-line;line-height:1.55}
+#upgradeNotice{padding:10px 11px;margin:10px 0 14px;border:1px solid #6a2638;border-radius:7px;background:#171013;color:#ddd;font-size:12px;line-height:1.5}
+#upgradeNotice a{color:#6CA9D4;text-decoration:none;font-weight:bold}
 #licenseForm{display:flex;gap:7px;margin-top:9px}#telegramLogin{width:100%;margin-top:10px;background:#252a2e}
 #licenseCode{min-width:0;flex:1;background:#080A0B;color:white;border:1px solid #343a3e;border-radius:7px;padding:10px}
 #licenseForm button{white-space:nowrap}
@@ -51,6 +53,7 @@ button:disabled{opacity:.5;cursor:wait}
     <button id="activate" type="submit">АКТИВИРОВАТЬ</button>
   </form>
 </div>
+<div id="upgradeNotice">Нужен полный доступ? <b>FERIXDI без внутренних лимитов на количество ответов в сутки и интервал между ними.</b> <a href="https://t.me/ferixdiii" target="_blank">Купить полный доступ</a><br><small>Ограничения и правила самой платформы Threads сохраняются.</small></div>
 <div class="top-actions">
   <button id="settings" class="secondary" style="width:100%">НАСТРОЙКИ</button>
 </div>

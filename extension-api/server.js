@@ -85,6 +85,13 @@ async function initDb() {
     revoked BOOLEAN NOT NULL DEFAULT FALSE
   )`);
 
+  await pool.query(`CREATE TABLE IF NOT EXISTS daily_usage (
+    installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE,
+    usage_date DATE NOT NULL,
+    replies_count INTEGER NOT NULL DEFAULT 0 CHECK (replies_count >= 0),
+    last_reply_at TIMESTAMPTZ
+  )`);
+
   await pool.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
     state_hash TEXT PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -123,7 +130,10 @@ const auth = async (req, res, next) => {
     const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
-      "SELECT expires_at, revoked FROM licenses WHERE installation_hash = $1",
+      `SELECT l.expires_at, l.revoked, p.duration_hours
+       FROM licenses l
+       JOIN promo_codes p ON p.code_hash = l.promo_code_hash
+       WHERE l.installation_hash = $1`,
       [claims.sub]
     );
     const license = result.rows[0];
@@ -137,6 +147,7 @@ const auth = async (req, res, next) => {
     }
 
     req.installationHash = claims.sub;
+    req.plan = Number(license.duration_hours) <= 24 ? "test" : "full";
     return next();
   } catch {
     return res.status(401).json({ error: "Требуется действующая лицензия" });
@@ -149,6 +160,57 @@ app.get("/", (_req, res) => {
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "FERIXDI Threads API" });
+});
+
+async function ensureDailyUsage(installationHash) {
+  await pool.query(
+    `INSERT INTO daily_usage(installation_hash, usage_date, replies_count, last_reply_at)
+     VALUES($1, (NOW() AT TIME ZONE 'Europe/Moscow')::date, 0, NULL)
+     ON CONFLICT(installation_hash) DO UPDATE
+     SET usage_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date, replies_count = 0, last_reply_at = NULL
+     WHERE daily_usage.usage_date < (NOW() AT TIME ZONE 'Europe/Moscow')::date`,
+    [installationHash]
+  );
+}
+
+app.get("/api/license/status", auth, async (req, res) => {
+  try {
+    if (req.plan !== "test") {
+      return res.json({
+        plan: "full",
+        dailyLimit: null,
+        used: null,
+        remaining: null,
+        minIntervalSeconds: 0
+      });
+    }
+
+    await ensureDailyUsage(req.installationHash);
+    const result = await pool.query(
+      "SELECT replies_count, last_reply_at FROM daily_usage WHERE installation_hash = $1",
+      [req.installationHash]
+    );
+    const row = result.rows[0] || { replies_count: 0, last_reply_at: null };
+    const used = Number(row.replies_count) || 0;
+    const nextReplyAt = row.last_reply_at
+      ? new Date(row.last_reply_at).getTime() + 180000
+      : null;
+    const waitSeconds = nextReplyAt
+      ? Math.max(0, Math.ceil((nextReplyAt - Date.now()) / 1000))
+      : 0;
+
+    return res.json({
+      plan: "test",
+      dailyLimit: 20,
+      used,
+      remaining: Math.max(0, 20 - used),
+      minIntervalSeconds: 180,
+      waitSeconds
+    });
+  } catch (error) {
+    console.error("license status error", error);
+    return res.status(500).json({ error: "Не удалось проверить лимиты доступа" });
+  }
 });
 
 
@@ -245,7 +307,13 @@ app.post("/api/activate", async (req, res) => {
     const telegramUserHash = ticketResult.rows[0].telegram_user_hash;
     const installationHash = sha(installationId);
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [installationHash]);
-    const existing = await client.query("SELECT expires_at,revoked FROM licenses WHERE installation_hash=$1 FOR UPDATE", [installationHash]);
+    const existing = await client.query(
+      `SELECT l.expires_at, l.revoked, p.duration_hours
+       FROM licenses l
+       JOIN promo_codes p ON p.code_hash = l.promo_code_hash
+       WHERE l.installation_hash=$1 FOR UPDATE OF l`,
+      [installationHash]
+    );
     if (existing.rowCount && existing.rows[0].revoked) {
       await client.query("ROLLBACK");
       return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
@@ -270,7 +338,11 @@ app.post("/api/activate", async (req, res) => {
       await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
       await client.query("COMMIT");
       const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
-      return res.json({ token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }), expiresAt: row.expires_at });
+      return res.json({
+        token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }),
+        expiresAt: row.expires_at,
+        plan: Number(row.duration_hours) <= 24 ? "test" : "full"
+      });
     }
     if (Number(promo.rows[0].duration_hours) <= 24) {
       const redeemed = await client.query("INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING promo_code_hash", [sha(code), telegramUserHash]);
@@ -295,7 +367,11 @@ app.post("/api/activate", async (req, res) => {
     await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
     await client.query("COMMIT");
     const token = jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: Math.max(60, Math.floor((expiresAt - activatedAt) / 1000)) });
-    return res.json({ token, expiresAt: expiresAt.toISOString() });
+    return res.json({
+      token,
+      expiresAt: expiresAt.toISOString(),
+      plan: Number(promo.rows[0].duration_hours) <= 24 ? "test" : "full"
+    });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("activation error", error);
@@ -453,6 +529,36 @@ app.post("/api/generate", auth, async (req, res) => {
     });
   }
 
+  if (req.plan === "test") {
+    try {
+      await ensureDailyUsage(req.installationHash);
+      const usage = await pool.query(
+        "SELECT replies_count, last_reply_at FROM daily_usage WHERE installation_hash = $1",
+        [req.installationHash]
+      );
+      const row = usage.rows[0] || { replies_count: 0, last_reply_at: null };
+      const used = Number(row.replies_count) || 0;
+      if (used >= 20) {
+        return res.status(429).json({
+          error: "Бесплатный тестовый доступ: лимит 20 ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними."
+        });
+      }
+      if (row.last_reply_at) {
+        const waitSeconds = Math.max(0, Math.ceil(
+          (new Date(row.last_reply_at).getTime() + 180000 - Date.now()) / 1000
+        ));
+        if (waitSeconds > 0) {
+          return res.status(429).json({
+            error: "Бесплатный тестовый доступ: следующий ответ будет доступен через " + waitSeconds + " сек. Интервал тестового режима — 3 минуты."
+          });
+        }
+      }
+    } catch (error) {
+      console.error("test quota precheck error", error);
+      return res.status(500).json({ error: "Не удалось проверить лимиты тестового доступа" });
+    }
+  }
+
   try {
     const response = await fetch(KIE_URL, {
       method: "POST",
@@ -594,9 +700,51 @@ app.post("/api/generate", auth, async (req, res) => {
       throw new Error("AI добавил постороннее упоминание или адрес сайта. Ответ отклонён.");
     }
 
+    let usage = null;
+    if (req.plan === "test" && category !== "skip") {
+      await ensureDailyUsage(req.installationHash);
+      const updated = await pool.query(
+        `UPDATE daily_usage
+         SET replies_count = replies_count + 1, last_reply_at = NOW()
+         WHERE installation_hash = $1
+           AND usage_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date
+           AND replies_count < 20
+           AND (last_reply_at IS NULL OR last_reply_at <= NOW() - INTERVAL '3 minutes')
+         RETURNING replies_count`,
+        [req.installationHash]
+      );
+
+      if (!updated.rowCount) {
+        const current = await pool.query(
+          "SELECT replies_count, last_reply_at FROM daily_usage WHERE installation_hash = $1",
+          [req.installationHash]
+        );
+        const row = current.rows[0] || { replies_count: 0, last_reply_at: null };
+        const used = Number(row.replies_count) || 0;
+        const waitSeconds = row.last_reply_at
+          ? Math.max(0, Math.ceil((new Date(row.last_reply_at).getTime() + 180000 - Date.now()) / 1000))
+          : 0;
+        return res.status(429).json({
+          error: used >= 20
+            ? "Бесплатный тестовый доступ: лимит 20 ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними."
+            : "Бесплатный тестовый доступ: соблюдайте интервал 3 минуты между ответами. Повторите через " + waitSeconds + " сек."
+        });
+      }
+      usage = {
+        plan: "test",
+        dailyLimit: 20,
+        used: Number(updated.rows[0].replies_count),
+        remaining: Math.max(0, 20 - Number(updated.rows[0].replies_count)),
+        minIntervalSeconds: 180
+      };
+    } else if (req.plan === "full") {
+      usage = { plan: "full", dailyLimit: null, used: null, remaining: null, minIntervalSeconds: 0 };
+    }
+
     return res.json({
       category,
-      comment: category === "skip" ? "" : comment
+      comment: category === "skip" ? "" : comment,
+      usage
     });
   } catch (error) {
     console.error("generation error", error);

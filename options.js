@@ -97,6 +97,26 @@ async function loadSettings() {
     await chrome.storage.local.set({ prompt: DEFAULTS.prompt });
   }
 
+  const license = await chrome.runtime.sendMessage({ type: "FERIXDI_GET_LICENSE" }).catch(() => null);
+  const intervalField = document.getElementById("intervalMin");
+  if (intervalField) {
+    const isTest = license?.active && license.plan === "test";
+    intervalField.min = isTest ? "180" : "30";
+    intervalField.disabled = Boolean(isTest);
+    if (isTest) {
+      saved.intervalMin = Math.max(180, Number(saved.intervalMin) || 180);
+      await chrome.storage.local.set({ intervalMin: saved.intervalMin });
+    }
+  }
+  const planNote = document.getElementById("planNotice");
+  if (planNote) {
+    planNote.textContent = license?.plan === "test"
+      ? "Бесплатный тест: до 20 ответов в сутки, интервал не менее 3 минут. Эти параметры закреплены на сервере."
+      : license?.plan === "full"
+        ? "Полный доступ: без внутренних лимитов FERIXDI на количество ответов в сутки и интервал между ними."
+        : "После активации появятся параметры вашего тарифа.";
+  }
+
   for (const key of fields) {
     const element = document.getElementById(key);
     if (!element) continue;
@@ -139,8 +159,10 @@ async function saveSettings() {
     return showStatus("Лимит комментариев должен быть от 1 до 5", true);
   }
 
-  if (!Number.isInteger(settings.intervalMin) || settings.intervalMin < 30 || settings.intervalMin > 86400) {
-    return showStatus("Интервал должен быть от 30 до 86400 секунд", true);
+  const license = await chrome.runtime.sendMessage({ type: "FERIXDI_GET_LICENSE" }).catch(() => null);
+  const minimumInterval = license?.active && license.plan === "test" ? 180 : 30;
+  if (!Number.isInteger(settings.intervalMin) || settings.intervalMin < minimumInterval || settings.intervalMin > 86400) {
+    return showStatus("Для текущего доступа минимальный интервал — " + minimumInterval + " секунд", true);
   }
 
   if (!Number.isInteger(settings.minimumTextLength) ||
