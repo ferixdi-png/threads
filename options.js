@@ -17,6 +17,8 @@
   accountVoice: "",
   accountAvoid: "",
   accountLinks: "",
+  telegramBotToken: "",
+  telegramChatId: "",
   profileType: "service",
   accountMainGoal: "clients",
   responseTone: "natural",
@@ -206,6 +208,7 @@ async function saveSettings() {
 function getSettingsSnapshot() {
   const snapshot = {};
   for (const key of fields) {
+    if (key === "telegramBotToken" || key === "telegramChatId") continue;
     const element = document.getElementById(key);
     if (!element) continue;
     if (element.type === "checkbox") snapshot[key] = element.checked;
@@ -236,6 +239,7 @@ function validateImportedSettings(payload) {
   }
   const imported = {};
   for (const key of fields) {
+    if (key === "telegramBotToken" || key === "telegramChatId") continue;
     if (!Object.prototype.hasOwnProperty.call(payload.settings, key)) continue;
     const value = payload.settings[key];
     const fallback = DEFAULTS[key];
@@ -375,6 +379,44 @@ function updateProfileHint() {
   if (hint) hint.textContent = profileHints[type] || profileHints.other;
 }
 document.getElementById("profileType")?.addEventListener("change", updateProfileHint);
+
+
+document.getElementById("bindTelegramBot")?.addEventListener("click", async () => {
+  const token = document.getElementById("telegramBotToken").value.trim();
+  const status = document.getElementById("telegramStatus");
+  status.textContent = "Проверяем бота и ищем сообщение /start…";
+  try {
+    if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error("Проверьте токен от @BotFather.");
+    await chrome.storage.local.set({ telegramBotToken: token });
+    const result = await chrome.runtime.sendMessage({ type: "FERIXDI_TELEGRAM_BIND", botToken: token });
+    if (!result?.success) throw new Error(result?.error || "Не удалось привязать Telegram.");
+    document.getElementById("telegramChatId").value = result.chatId;
+    await chrome.storage.local.set({ telegramChatId: String(result.chatId) });
+    status.textContent = "Бот привязан. Теперь можно отправить тестовое сообщение.";
+    status.style.color = "#6CA9D4";
+  } catch (error) {
+    status.textContent = error.message;
+    status.style.color = "#ff6b6b";
+  }
+});
+
+document.getElementById("testTelegramBot")?.addEventListener("click", async () => {
+  const token = document.getElementById("telegramBotToken").value.trim();
+  const chatId = document.getElementById("telegramChatId").value.trim();
+  const status = document.getElementById("telegramStatus");
+  status.textContent = "Отправляем тест…";
+  try {
+    if (!token || !chatId) throw new Error("Сначала укажите токен и привяжите чат.");
+    await chrome.storage.local.set({ telegramBotToken: token, telegramChatId: chatId });
+    const result = await chrome.runtime.sendMessage({ type: "FERIXDI_TELEGRAM_TEST" });
+    if (!result?.success) throw new Error(result?.error || "Не удалось отправить тест.");
+    status.textContent = "Тестовое сообщение отправлено. Отчёты готовы.";
+    status.style.color = "#6CA9D4";
+  } catch (error) {
+    status.textContent = error.message;
+    status.style.color = "#ff6b6b";
+  }
+});
 
 document.getElementById("save").addEventListener("click", saveSettings);
 loadSettings().then(updateProfileHint).catch(error => showStatus("Ошибка загрузки: " + error.message, true));
