@@ -202,6 +202,125 @@ async function saveSettings() {
   showStatus("Настройки сохранены");
 }
 
+
+function getSettingsSnapshot() {
+  const snapshot = {};
+  for (const key of fields) {
+    const element = document.getElementById(key);
+    if (!element) continue;
+    if (element.type === "checkbox") snapshot[key] = element.checked;
+    else if (element.type === "number") snapshot[key] = element.value.trim() === "" ? DEFAULTS[key] : Number(element.value);
+    else snapshot[key] = element.value;
+  }
+  snapshot.skipPostsWithMedia = true;
+  return { app: "FERIXDI Threads", formatVersion: 1, exportedAt: new Date().toISOString(), settings: snapshot };
+}
+
+function downloadSettingsFile(jsonText) {
+  const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "FERIXDI-Threads-settings-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function validateImportedSettings(payload) {
+  if (!payload || typeof payload !== "object" || payload.app !== "FERIXDI Threads" ||
+      payload.formatVersion !== 1 || !payload.settings || typeof payload.settings !== "object" ||
+      Array.isArray(payload.settings)) {
+    throw new Error("Это не файл настроек FERIXDI Threads или версия файла не поддерживается.");
+  }
+  const imported = {};
+  for (const key of fields) {
+    if (!Object.prototype.hasOwnProperty.call(payload.settings, key)) continue;
+    const value = payload.settings[key];
+    const fallback = DEFAULTS[key];
+    if (typeof fallback === "boolean") {
+      if (typeof value !== "boolean") throw new Error("Некорректное значение параметра: " + key);
+      imported[key] = value;
+    } else if (typeof fallback === "number") {
+      if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Некорректное число: " + key);
+      imported[key] = value;
+    } else {
+      if (typeof value !== "string") throw new Error("Некорректный текстовый параметр: " + key);
+      imported[key] = value;
+    }
+  }
+  if (!Object.keys(imported).length) throw new Error("В файле не найдено ни одной настройки.");
+  imported.skipPostsWithMedia = true;
+  if (imported.commentsPerCycle !== undefined &&
+      (!Number.isInteger(imported.commentsPerCycle) || imported.commentsPerCycle < 1 || imported.commentsPerCycle > 5)) {
+    throw new Error("В файле некорректный лимит комментариев за цикл.");
+  }
+  if (imported.minimumTextLength !== undefined &&
+      (!Number.isInteger(imported.minimumTextLength) || imported.minimumTextLength < 0 || imported.minimumTextLength > 10000)) {
+    throw new Error("В файле некорректная минимальная длина публикации.");
+  }
+  if (imported.minimumInteractions !== undefined &&
+      (!Number.isInteger(imported.minimumInteractions) || imported.minimumInteractions < 0 || imported.minimumInteractions > 100000000)) {
+    throw new Error("В файле некорректный минимум взаимодействий.");
+  }
+  if (imported.intervalMin !== undefined &&
+      (!Number.isInteger(imported.intervalMin) || imported.intervalMin < 30 || imported.intervalMin > 86400)) {
+    throw new Error("В файле некорректный интервал. Допустимо от 30 до 86400 секунд.");
+  }
+  return imported;
+}
+
+document.getElementById("copySettings").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(getSettingsSnapshot(), null, 2));
+    showStatus("Настройки скопированы в буфер обмена");
+  } catch (error) {
+    showStatus("Не удалось скопировать настройки: " + error.message, true);
+  }
+});
+
+document.getElementById("exportSettings").addEventListener("click", () => {
+  try {
+    downloadSettingsFile(JSON.stringify(getSettingsSnapshot(), null, 2));
+    showStatus("Файл резервной копии настроек подготовлен");
+  } catch (error) {
+    showStatus("Не удалось сохранить настройки: " + error.message, true);
+  }
+});
+
+document.getElementById("importSettings").addEventListener("click", () => {
+  document.getElementById("settingsFile").click();
+});
+
+document.getElementById("settingsFile").addEventListener("change", async event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 1024 * 1024) throw new Error("Файл слишком большой. Максимальный размер — 1 МБ.");
+    const payload = JSON.parse(await file.text());
+    const imported = validateImportedSettings(payload);
+    const license = await chrome.runtime.sendMessage({ type: "FERIXDI_GET_LICENSE" }).catch(() => null);
+    if (license && license.active && license.plan === "test" && imported.intervalMin !== undefined) {
+      imported.intervalMin = Math.max(180, imported.intervalMin);
+    }
+    await chrome.storage.local.set(imported);
+    for (const key of fields) {
+      const element = document.getElementById(key);
+      if (!element || imported[key] === undefined) continue;
+      if (element.type === "checkbox") element.checked = Boolean(imported[key]);
+      else element.value = imported[key];
+    }
+    document.getElementById("skipPostsWithMedia").checked = true;
+    updateProfileHint();
+    showStatus("Настройки успешно загружены. Проверьте их и нажмите «СОХРАНИТЬ НАСТРОЙКИ».");
+  } catch (error) {
+    showStatus("Не удалось загрузить настройки: " + error.message, true);
+  } finally {
+    event.target.value = "";
+  }
+});
+
 document.getElementById("expandSeo").addEventListener("click", async event => {
   const button = event.currentTarget;
   const field = document.getElementById("seoWords");
