@@ -184,6 +184,24 @@ small{color:#888}
 </section>
 
 <section>
+<h2>Отчёты в Telegram</h2>
+<small>После каждого подтверждённого ответа FERIXDI Threads отправит отдельное сообщение в ваш Telegram: автор, исходная публикация и готовый ответ.</small>
+<label for="telegramBotToken">Токен собственного бота от @BotFather</label>
+<input id="telegramBotToken" type="password" autocomplete="off" placeholder="123456789:AA...">
+<small>Токен хранится локально в настройках расширения и не включается в резервные копии.</small>
+<div class="seo-actions">
+<button id="bindTelegramBot" type="button" class="secondary">ПРИВЯЗАТЬ TELEGRAM</button>
+</div>
+<label for="telegramChatId">Telegram Chat ID</label>
+<input id="telegramChatId" type="text" readonly placeholder="Появится после привязки бота">
+<small>Как привязать: создайте бота через @BotFather, вставьте токен, откройте своего бота в Telegram и отправьте ему /start. Затем нажмите «ПРИВЯЗАТЬ TELEGRAM».</small>
+<div class="seo-actions">
+<button id="testTelegramBot" type="button" class="secondary">ОТПРАВИТЬ ТЕСТОВОЕ СООБЩЕНИЕ</button>
+</div>
+<span id="telegramStatus"></span>
+</section>
+
+<section>
 <h2>Резервная копия настроек</h2>
 <small>Сохраните параметры профиля, фильтры, SEO-слова и инструкции в JSON. Файл можно загрузить после переустановки расширения или на другом компьютере. Лицензия, токен, история публикаций и состояние запуска в файл не включаются.</small>
 <div class="seo-actions">
