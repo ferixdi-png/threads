@@ -332,6 +332,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         automationRunning: true,
         automationState: "running"
       });
+      // Сразу ставим страховочный запуск, чтобы потеря первого цикла
+      // не оставила автоматизацию без следующего alarm.
+      await armAutomationAlarm();
       try {
         const cycle = await runCycleInActiveThreadsTab();
         await writeAutomationLog("Первая проверка началась.");
