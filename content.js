@@ -3,7 +3,7 @@
 
   function automationLog(message, level = "info") {
     try {
-      chrome.runtime.sendMessage({ type: "FERIXDI_AUTOMATION_LOG", message, level });
+      chrome.runtime.sendMessage({ type: "FERIXDI_AUTOMATION_LOG", message, level }).catch(() => {});
     } catch {}
   }
 
@@ -610,7 +610,8 @@
     if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Проверка ещё выполняется. Дождитесь её завершения."); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
     try {
-      await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt: Date.now() });
+      const cycleStartedAt = Date.now();
+      await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt, cycleHeartbeatAt: cycleStartedAt });
       const settings = await chrome.storage.local.get({
         commentsPerCycle: 1,
         intervalMin: 30,
@@ -749,13 +750,13 @@
       return summary;
     } finally {
       try {
-        await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0 });
+        await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0, cycleHeartbeatAt: 0 });
       } catch (error) {
         console.warn("FERIXDI: не удалось сбросить статус рабочего цикла", error);
       }
       globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
       try {
-        chrome.runtime.sendMessage({ type: "FERIXDI_CYCLE_FINISHED" });
+        chrome.runtime.sendMessage({ type: "FERIXDI_CYCLE_FINISHED" }).catch(() => {});
       } catch {}
     }
   }
