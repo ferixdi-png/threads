@@ -382,14 +382,21 @@ app.post("/api/activate", async (req, res) => {
     }
     if (existing.rowCount && new Date(existing.rows[0].expires_at) > new Date()) {
       const row = existing.rows[0];
-      await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
-      await client.query("COMMIT");
-      const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
-      return res.json({
-        token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }),
-        expiresAt: row.expires_at,
-        plan: Number(row.duration_hours) <= 24 ? "test" : "full"
-      });
+      const currentPlan = Number(row.duration_hours) <= 24 ? "test" : "full";
+      const requestedPlan = Number(promo.rows[0].duration_hours) <= 24 ? "test" : "full";
+
+      // Не позволяем повторно активировать тест поверх действующего доступа.
+      // Но действующий тест можно повысить до полного доступа промокодом на 30 дней.
+      if (currentPlan === "full" || requestedPlan === "test") {
+        await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
+        await client.query("COMMIT");
+        const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+        return res.json({
+          token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }),
+          expiresAt: row.expires_at,
+          plan: currentPlan
+        });
+      }
     }
     if (Number(promo.rows[0].duration_hours) <= 24) {
       const redeemed = await client.query("INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING promo_code_hash", [sha(code), telegramUserHash]);
