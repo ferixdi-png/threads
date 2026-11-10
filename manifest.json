@@ -16,7 +16,8 @@
     "https://threads.com/*",
     "https://www.threads.net/*",
     "https://threads.net/*",
-    "https://ferixdi-threads-api-7ar1.onrender.com/*"
+    "https://ferixdi-threads-api-7ar1.onrender.com/*",
+    "https://api.telegram.org/*"
   ],
   "background": {
     "service_worker": "background.js"
