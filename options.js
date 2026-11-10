@@ -313,7 +313,7 @@ document.getElementById("settingsFile").addEventListener("change", async event =
     }
     document.getElementById("skipPostsWithMedia").checked = true;
     updateProfileHint();
-    showStatus("Настройки успешно загружены. Проверьте их и нажмите «СОХРАНИТЬ НАСТРОЙКИ».");
+    showStatus("Настройки успешно загружены и сохранены.");
   } catch (error) {
     showStatus("Не удалось загрузить настройки: " + error.message, true);
   } finally {
