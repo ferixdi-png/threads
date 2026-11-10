@@ -609,6 +609,11 @@
     automationLog("Начали проверять ленту.");
     if (globalThis.__FERIXDI_CYCLE_RUNNING__) { automationLog("Проверка ещё выполняется. Дождитесь её завершения."); return { success: true, busy: true }; }
     globalThis.__FERIXDI_CYCLE_RUNNING__ = true;
+    const heartbeatTimer = setInterval(() => {
+      try {
+        chrome.runtime.sendMessage({ type: "FERIXDI_AUTOMATION_HEARTBEAT" }).catch(() => {});
+      } catch {}
+    }, 15000);
     try {
       const cycleStartedAt = Date.now();
       await chrome.storage.local.set({ cycleInProgress: true, cycleStartedAt, cycleHeartbeatAt: cycleStartedAt });
@@ -754,6 +759,7 @@
       } catch (error) {
         console.warn("FERIXDI: не удалось сбросить статус рабочего цикла", error);
       }
+      clearInterval(heartbeatTimer);
       globalThis.__FERIXDI_CYCLE_RUNNING__ = false;
       try {
         chrome.runtime.sendMessage({ type: "FERIXDI_CYCLE_FINISHED" }).catch(() => {});
