@@ -40,10 +40,26 @@ async function fetchKieWithRetry(url, options) {
         signal: AbortSignal.timeout(timeoutMs)
       });
 
-      if (!retryableStatuses.has(response.status) || attempt === 3) {
+      if (!retryableStatuses.has(response.status)) {
+        // Иногда шлюз возвращает HTTP 200 с пустым/повреждённым JSON.
+        // Проверяем копию ответа, чтобы основной обработчик мог прочитать тело повторно.
+        if (response.ok) {
+          try {
+            const payload = await response.clone().json();
+            if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+              throw new Error("KIE returned an invalid JSON object");
+            }
+          } catch (error) {
+            if (attempt === 3) return response;
+            console.warn(`KIE returned invalid JSON; retry ${attempt}/2:`, error?.message || error);
+            await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+            continue;
+          }
+        }
         return response;
       }
 
+      if (attempt === 3) return response;
       console.warn(`KIE temporary HTTP ${response.status}; retry ${attempt}/2`);
     } catch (error) {
       lastError = error;
