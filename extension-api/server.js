@@ -27,6 +27,37 @@ const PUBLIC_API_URL = "https://ferixdi-threads-api-7ar1.onrender.com";
 const KIE_URL = "https://api.kie.ai/openai/v1/responses";
 const MODEL = "deepseek-v4-1-flash";
 
+// Повторяем временно неудачные обращения к KIE, не прерывая API из-за кратких сбоев.
+async function fetchKieWithRetry(url, options) {
+  const { timeoutMs = 90000, ...fetchOptions } = options;
+  const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
+  let lastError;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(url, {
+        ...fetchOptions,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+
+      if (!retryableStatuses.has(response.status) || attempt === 3) {
+        return response;
+      }
+
+      console.warn(`KIE temporary HTTP ${response.status}; retry ${attempt}/2`);
+    } catch (error) {
+      lastError = error;
+      if (attempt === 3) throw error;
+      console.warn(`KIE request failed; retry ${attempt}/2:`, error?.message || error);
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+  }
+
+  throw lastError || new Error("KIE request failed after retries");
+}
+
+
 if (!process.env.DATABASE_URL || !JWT_SECRET || !KIE_API_KEY || !TELEGRAM_BOT_TOKEN) {
   console.error("Required env vars: DATABASE_URL, JWT_SECRET, KIE_API_KEY, TELEGRAM_BOT_TOKEN");
   process.exit(1);
@@ -54,7 +85,7 @@ app.use((req, res, next) => {
     }
   })(req, res, next);
 });
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "256kb" }));
 app.use("/api/", rateLimit({
   windowMs: 60_000,
   limit: 30,
@@ -398,7 +429,7 @@ app.post("/api/seo-expand", auth, async (req, res) => {
   if (!seed) return res.status(400).json({ error: "Введите исходные SEO-слова" });
 
   try {
-    const response = await fetch(KIE_URL, {
+    const response = await fetchKieWithRetry(KIE_URL, {
       method: "POST",
       headers: {
         Authorization: "Bearer " + KIE_API_KEY,
@@ -417,7 +448,7 @@ app.post("/api/seo-expand", auth, async (req, res) => {
         ].join("\n"),
         input: "Исходные SEO-слова:\n" + seed
       }),
-      signal: AbortSignal.timeout(60000)
+      timeoutMs: 60000
     });
 
     const data = await response.json().catch(() => ({}));
@@ -560,7 +591,7 @@ app.post("/api/generate", auth, async (req, res) => {
   }
 
   try {
-    const response = await fetch(KIE_URL, {
+    const response = await fetchKieWithRetry(KIE_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${KIE_API_KEY}`,
@@ -590,7 +621,7 @@ app.post("/api/generate", auth, async (req, res) => {
             : "\n\nРАЗРЕШЁННЫХ ССЫЛОК НЕТ. Не добавляй URL."),
         input: `Оцени публикацию Threads и подготовь комментарий:\n\n${postText}`
       }),
-      signal: AbortSignal.timeout(90_000)
+      timeoutMs: 90_000
     });
 
     const data = await response.json().catch(() => ({}));
