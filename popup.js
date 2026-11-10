@@ -41,8 +41,10 @@ function formatDate(value) {
 }
 
 async function refreshLicense() {
+  const upgradeNotice = document.getElementById("upgradeNotice");
   try {
     const result = await send({ type: "FERIXDI_GET_LICENSE" });
+    if (upgradeNotice) upgradeNotice.hidden = Boolean(result?.active && result.plan === "full");
     if (result?.active && result.plan === "test") {
       licenseStatus.textContent =
         "БЕСПЛАТНЫЙ ТЕСТОВЫЙ ДОСТУП\n" +
@@ -68,6 +70,7 @@ async function refreshLicense() {
       document.getElementById("telegramLogin").hidden = false;
     }
   } catch {
+    if (upgradeNotice) upgradeNotice.hidden = false;
     licenseStatus.textContent = "Не удалось проверить доступ. Проверьте подключение к серверу.";
   }
 }
@@ -96,7 +99,9 @@ licenseForm.addEventListener("submit", async event => {
     const code = document.getElementById("licenseCode").value.trim();
     const result = await send({ type: "FERIXDI_ACTIVATE", code });
     if (!result?.success) throw new Error(result?.error || "Активация не удалась");
-    state.textContent = "Доступ успешно активирован";
+    state.textContent = result.plan === "full"
+      ? "Полный доступ FERIXDI успешно активирован. Внутренние лимиты сняты."
+      : "Тестовый доступ FERIXDI успешно активирован.";
     document.getElementById("licenseCode").value = "";
     await refreshLicense();
   } catch (error) {
