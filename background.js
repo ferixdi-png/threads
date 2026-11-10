@@ -65,7 +65,17 @@ async function postJson(path, body, token) {
 }
 
 const AUTOMATION_ALARM = "ferixdi-threads-automation";
-const CYCLE_STALE_MS = 10 * 60 * 1000;
+const CYCLE_STALE_MS = 90 * 1000;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + " — превышено время ожидания")), ms);
+    })
+  ]).finally(() => clearTimeout(timer));
+}
 
 async function writeAutomationLog(message, level = "info") {
   const entry = { at: new Date().toISOString(), message: String(message || ""), level };
@@ -142,9 +152,9 @@ async function reloadThreadsTab(tabId) {
 
 async function runCycleInActiveThreadsTab() {
   await writeAutomationLog("Проверяем, открыта ли вкладка Threads…");
-  const state = await chrome.storage.local.get([
+  const state = await withTimeout(chrome.storage.local.get([
     "automationRunning", "cycleInProgress", "cycleStartedAt", "cycleHeartbeatAt"
-  ]);
+  ]), 15000, "Чтение состояния автоматизации");
   if (!state.automationRunning) return { success: false, stopped: true };
 
   if (state.cycleInProgress) {
@@ -154,7 +164,7 @@ async function runCycleInActiveThreadsTab() {
       await writeAutomationLog("Предыдущая проверка ещё выполняется. Следующая контрольная проверка уже запланирована.");
       return { success: true, busy: true };
     }
-    await writeAutomationLog("Цикл не подавал признаков активности более 10 минут. Восстанавливаем автоматизацию.", "error");
+    await writeAutomationLog("Нет сигнала активности рабочего цикла более 90 секунд. Сбрасываем зависшее состояние и восстанавливаем автоматизацию.", "error");
     await chrome.storage.local.set({ cycleInProgress: false, cycleStartedAt: 0, cycleHeartbeatAt: 0 });
   }
 
@@ -169,14 +179,14 @@ async function runCycleInActiveThreadsTab() {
 
   let handedOffToContent = false;
   try {
-    const tabs = await chrome.tabs.query({
+    const tabs = await withTimeout(chrome.tabs.query({
       url: [
         "https://www.threads.com/*",
         "https://threads.com/*",
         "https://www.threads.net/*",
         "https://threads.net/*"
       ]
-    });
+    }), 15000, "Поиск вкладки Threads");
     tabs.sort((a, b) =>
       Number(Boolean(b.active)) - Number(Boolean(a.active)) ||
       Number(b.lastAccessed || 0) - Number(a.lastAccessed || 0)
@@ -201,9 +211,9 @@ async function runCycleInActiveThreadsTab() {
       return { success: false, stopped: true };
     }
     await writeAutomationLog("Пауза после обновления завершена. Подключаем скрипт автоматизации");
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    await withTimeout(chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }), 20000, "Подключение скрипта автоматизации");
     await writeAutomationLog("Скрипт подключён. Передаём команду рабочего цикла");
-    const result = await chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" });
+    const result = await withTimeout(chrome.tabs.sendMessage(tab.id, { type: "FERIXDI_AUTOMATION_CYCLE" }), 15000, "Передача команды рабочему циклу");
     await writeAutomationLog("Вкладка подтвердила запуск рабочего цикла: " + JSON.stringify(result));
     if (!result?.success && !result?.busy && !result?.stopped) {
       throw new Error(result?.error || "Не удалось выполнить цикл автоматизации.");
@@ -257,6 +267,14 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
+    if (message?.type === "FERIXDI_AUTOMATION_HEARTBEAT") {
+      const cycleState = await chrome.storage.local.get(["automationRunning", "cycleInProgress"]);
+      if (cycleState.automationRunning && cycleState.cycleInProgress) {
+        await chrome.storage.local.set({ cycleHeartbeatAt: Date.now() });
+      }
+      return { success: true };
+    }
+
     if (message?.type === "FERIXDI_AUTOMATION_LOG") {
       const cycleState = await chrome.storage.local.get("cycleInProgress");
       if (cycleState.cycleInProgress) {
