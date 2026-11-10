@@ -21,6 +21,8 @@ textarea{min-height:90px;resize:vertical}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 button{background:#C41F48;color:#fff;border:0;border-radius:8px;padding:13px 22px;font-weight:bold;cursor:pointer}
 button:hover{background:#a8193c}
+button.secondary{background:#252a2e}
+button.secondary:hover{background:#343a3e}
 .switch{display:flex;align-items:center;gap:10px}
 .switch input{width:auto}
 .choice-heading{margin:20px 0 10px;color:#fff;font-weight:bold}
@@ -179,6 +181,18 @@ small{color:#888}
 <label for="prompt">Инструкция для AI</label><small>Это общая инструкция о качестве, уместности и естественности ответов. Параметры в конструкторе и сведения в разделе «О вашем аккаунте» дополняют её. Не нужно дублировать здесь ссылки, нишу и описание услуг. Если вы только установили расширение, оставьте стандартный текст.</small>
 <textarea id="prompt" style="min-height:220px" placeholder="Опишите стиль и правила генерации комментариев"></textarea>
 <small>Инструкция сохраняется в настройках. Генерация выполняется через сервер KIE AI.</small>
+</section>
+
+<section>
+<h2>Резервная копия настроек</h2>
+<small>Сохраните параметры профиля, фильтры, SEO-слова и инструкции в JSON. Файл можно загрузить после переустановки расширения или на другом компьютере. Лицензия, токен, история публикаций и состояние запуска в файл не включаются.</small>
+<div class="seo-actions">
+<button id="copySettings" type="button">СКОПИРОВАТЬ НАСТРОЙКИ</button>
+<button id="exportSettings" type="button" class="secondary">СОХРАНИТЬ В ФАЙЛ</button>
+<button id="importSettings" type="button" class="secondary">ЗАГРУЗИТЬ ИЗ ФАЙЛА</button>
+<input id="settingsFile" type="file" accept=".json,application/json" hidden>
+</div>
+<small>При загрузке файл сначала проверяется. Текущие настройки заменяются только после успешной проверки.</small>
 </section>
 
 <button id="save">СОХРАНИТЬ НАСТРОЙКИ</button>
