@@ -193,7 +193,22 @@
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let cards = [];
     for (let attempt = 0; attempt < 60; attempt++) {
-      cards = [...document.querySelectorAll('[data-pressable-container="true"]')];
+      const pressableCards = [...document.querySelectorAll('[data-pressable-container="true"]')];
+      // В некоторых вариантах интерфейса Threads контейнер публикации меняется,
+      // но ссылка на сам пост остаётся. Используем её как основной ориентир.
+      const postAnchors = [...document.querySelectorAll('a[href]')].filter(anchor => {
+        try {
+          const parsed = new URL(anchor.getAttribute("href") || "", location.origin);
+          return /\/post\/[^/]+/.test(parsed.pathname) &&
+            /(^|\.)threads\.(com|net)$/i.test(parsed.hostname);
+        } catch {
+          return false;
+        }
+      });
+      const linkedCards = [...new Set(postAnchors
+        .map(anchor => anchor.closest('[data-pressable-container="true"]') || anchor.closest("article"))
+        .filter(Boolean))];
+      cards = linkedCards.length ? linkedCards : pressableCards;
       if (cards.length) break;
       if (attempt === 0 || (attempt + 1) % 10 === 0) {
         automationLog("Ждём, пока Threads загрузит публикации…");
@@ -282,7 +297,7 @@
           continue;
         }
 
-        const links = [...card.querySelectorAll("a[href]")].slice(0, 30);
+        const links = [...card.querySelectorAll("a[href]")];
 
         let author = "";
         let authorUrl = "";
@@ -298,9 +313,14 @@
             authorUrl = new URL(href, location.origin).href;
           }
 
-          if (href.includes("/post/")) {
-            url = new URL(href, location.origin).href;
-            break;
+          if (!url) {
+            try {
+              const parsed = new URL(href, location.origin);
+              if (/\/post\/[^/]+/.test(parsed.pathname) &&
+                  /(^|\.)threads\.(com|net)$/i.test(parsed.hostname)) {
+                url = parsed.href;
+              }
+            } catch {}
           }
         }
 
@@ -318,12 +338,12 @@
         const postTime = (timeElement?.innerText || timeElement?.textContent || "").trim();
         const metrics = extractCardMetrics(card);
 
-        const totalInteractions = metrics.likes === null || metrics.comments === null
-          ? null
-          : metrics.likes + metrics.comments;
+        // Если хотя бы один счётчик уже достигает порога, публикация точно подходит.
+        // Не отбрасываем её только потому, что второй счётчик Threads не отрисовал.
+        const knownInteractions = (metrics.likes ?? 0) + (metrics.comments ?? 0);
 
         if (Number(settings.minimumInteractions) > 0 &&
-            (totalInteractions === null || totalInteractions < Number(settings.minimumInteractions))) {
+            knownInteractions < Number(settings.minimumInteractions)) {
           skipped++;
           skipReasons.interactionsUnknownOrLow++;
           continue;
@@ -671,7 +691,9 @@
           });
           if (!generated?.success) throw new Error(generated?.error || "Ошибка генерации");
           if (generated.category === "skip" || !generated.comment) {
-            automationLog("Пропускаем публикацию " + (post.author ? "@" + post.author : "") + ": AI не нашёл подходящего ответа.");
+            const skipReason = String(generated.reason || "").trim();
+            automationLog("Пропускаем публикацию " + (post.author ? "@" + post.author : "") +
+              ": " + (skipReason ? "AI: " + skipReason : "AI не нашёл подходящего ответа."));
             skipped++;
             skippedHistory.add(post.key);
             await chrome.storage.local.set({ skippedHistory: [...skippedHistory].slice(-1000) });
