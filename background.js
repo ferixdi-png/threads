@@ -64,6 +64,68 @@ async function postJson(path, body, token) {
   return data;
 }
 
+
+function escapeTelegramHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+async function telegramApi(token, method, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + encodeURIComponent(token) + "/" + method, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      throw new Error(data.description || ("Telegram API error " + response.status));
+    }
+    return data.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendTelegramText(token, chatId, html) {
+  return telegramApi(token, "sendMessage", {
+    chat_id: chatId,
+    text: html.slice(0, 4000),
+    parse_mode: "HTML",
+    disable_web_page_preview: true
+  });
+}
+
+async function sendReplyReport(post, replyText) {
+  const saved = await chrome.storage.local.get(["telegramBotToken", "telegramChatId"]);
+  const token = String(saved.telegramBotToken || "").trim();
+  const chatId = String(saved.telegramChatId || "").trim();
+  if (!token || !chatId) return { success: false, skipped: true };
+
+  const author = String(post?.author || "Автор не определён").replace(/^@/, "");
+  const authorUrlRaw = String(post?.authorUrl || "").trim();
+  const authorUrl = /^https:\/\/(www\\.)?threads\\.com\/@[A-Za-z0-9._-]+\/?$/.test(authorUrlRaw)
+    ? authorUrlRaw : "https://www.threads.com/";
+  const lines = String(post?.text || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const cleanLines = lines.filter((line, index) => {
+    if (index === 0 && line.replace(/^@/, "").toLowerCase() === author.toLowerCase()) return false;
+    return !/^\\d+\\s*(сек|секунд|мин|минут|ч|час|д|дн|s|m|h|d)\\.?$/i.test(line);
+  });
+  const publication = cleanLines.join("\\n").slice(0, 1800) || "Текст публикации не удалось получить";
+  const age = String(post?.time || "").trim();
+  const html =
+    "🧵 <b>FERIXDI THREADS</b>\\n" +
+    "Автор: <a href=\"" + escapeTelegramHtml(authorUrl) + "\">@" + escapeTelegramHtml(author) + "</a>\\n\\n" +
+    "📝 <b>Публикация</b>\\n" + (age ? escapeTelegramHtml(age) + "\\n" : "") +
+    escapeTelegramHtml(publication) + "\\n\\n" +
+    "💬 <b>Готовый ответ</b>\\n" + escapeTelegramHtml(String(replyText || "").slice(0, 1000));
+  await sendTelegramText(token, chatId, html);
+  return { success: true };
+}
+
 const AUTOMATION_ALARM = "ferixdi-threads-automation";
 const CYCLE_STALE_MS = 90 * 1000;
 
@@ -267,6 +329,47 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
+
+    if (message?.type === "FERIXDI_TELEGRAM_BIND") {
+      const token = String(message.botToken || "").trim();
+      if (!/^\\d+:[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error("Некорректный токен Telegram-бота.");
+      const me = await telegramApi(token, "getMe");
+      const webhook = await telegramApi(token, "getWebhookInfo");
+      if (webhook?.url) throw new Error("У этого бота включён webhook. Отключите его перед привязкой или используйте отдельного бота.");
+      const updates = await telegramApi(token, "getUpdates");
+      const startUpdate = [...(updates || [])].reverse().find(update => {
+        const msg = update.message;
+        return msg?.chat?.type === "private" && msg?.from?.is_bot !== true &&
+          /^\\/start(?:\\s|$)/i.test(String(msg.text || ""));
+      });
+      if (!startUpdate?.message?.chat?.id) {
+        throw new Error("Не найдено сообщение /start. Откройте бота @" + me.username + " в Telegram, нажмите Start или отправьте /start, затем повторите привязку.");
+      }
+      const chatId = String(startUpdate.message.chat.id);
+      await chrome.storage.local.set({ telegramBotToken: token, telegramChatId: chatId });
+      return { success: true, chatId, username: me.username };
+    }
+
+    if (message?.type === "FERIXDI_TELEGRAM_TEST") {
+      const saved = await chrome.storage.local.get(["telegramBotToken", "telegramChatId"]);
+      if (!saved.telegramBotToken || !saved.telegramChatId) throw new Error("Сначала привяжите Telegram-бота.");
+      await sendTelegramText(saved.telegramBotToken, saved.telegramChatId,
+        "🧵 <b>FERIXDI THREADS</b>\\n\\nТестовое сообщение успешно отправлено. Отчёты о подтверждённых ответах будут приходить сюда.");
+      return { success: true };
+    }
+
+    if (message?.type === "FERIXDI_SEND_REPLY_REPORT") {
+      try {
+        const result = await sendReplyReport(message.post || {}, message.replyText || "");
+        if (result.skipped) return { success: true, skipped: true };
+        await writeAutomationLog("Отчёт о публикации отправлен в Telegram.", "success");
+        return { success: true };
+      } catch (error) {
+        await writeAutomationLog("Не удалось отправить отчёт в Telegram: " + String(error?.message || error), "error");
+        return { success: false, error: String(error?.message || error) };
+      }
+    }
+
     if (message?.type === "FERIXDI_AUTOMATION_HEARTBEAT") {
       const cycleState = await chrome.storage.local.get(["automationRunning", "cycleInProgress"]);
       if (cycleState.automationRunning && cycleState.cycleInProgress) {
