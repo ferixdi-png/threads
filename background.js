@@ -74,7 +74,7 @@ async function telegramApi(token, method, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch("https://api.telegram.org/bot" + encodeURIComponent(token) + "/" + method, {
+    const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
       method: body ? "POST" : "GET",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -93,7 +93,7 @@ async function telegramApi(token, method, body) {
 async function sendTelegramText(token, chatId, html) {
   return telegramApi(token, "sendMessage", {
     chat_id: chatId,
-    text: html.slice(0, 4000),
+    text: html,
     parse_mode: "HTML",
     disable_web_page_preview: true
   });
