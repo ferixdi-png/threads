@@ -285,6 +285,7 @@
         const links = [...card.querySelectorAll("a[href]")].slice(0, 30);
 
         let author = "";
+        let authorUrl = "";
         let url = "";
 
         for (const link of links) {
@@ -294,6 +295,7 @@
           if (!author && linkText && linkText.length < 60 &&
               (/\/@[^/]+/.test(href) || href.startsWith("/@"))) {
             author = linkText;
+            authorUrl = new URL(href, location.origin).href;
           }
 
           if (href.includes("/post/")) {
@@ -312,6 +314,8 @@
         if (seen.has(key)) continue;
         seen.add(key);
 
+        const timeElement = card.querySelector("time");
+        const postTime = (timeElement?.innerText || timeElement?.textContent || "").trim();
         const metrics = extractCardMetrics(card);
 
         const totalInteractions = metrics.likes === null || metrics.comments === null
@@ -328,6 +332,8 @@
         results.push({
           key,
           author: author || "Автор не определён",
+          authorUrl,
+          time: postTime,
           text: text.slice(0, 3000),
           url,
           matchedSeoTerm,
@@ -720,6 +726,18 @@
             sent++;
             automationLog("Публикация подтверждена: " + post.author, "success");
             await chrome.storage.local.set({ publishedHistory: [...published].slice(-1000) });
+            try {
+              const report = await chrome.runtime.sendMessage({
+                type: "FERIXDI_SEND_REPLY_REPORT",
+                post,
+                replyText
+              });
+              if (!report?.success && !report?.skipped) {
+                automationLog("Ответ опубликован, но отчёт Telegram не отправлен: " + (report?.error || "неизвестная ошибка"), "error");
+              }
+            } catch (reportError) {
+              automationLog("Ответ опубликован, но не удалось передать отчёт Telegram: " + String(reportError?.message || reportError), "error");
+            }
           }
         } catch (error) {
           errors++;
