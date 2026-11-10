@@ -107,21 +107,21 @@ async function sendReplyReport(post, replyText) {
 
   const author = String(post?.author || "Автор не определён").replace(/^@/, "");
   const authorUrlRaw = String(post?.authorUrl || "").trim();
-  const authorUrl = /^https:\/\/(www\\.)?threads\\.com\/@[A-Za-z0-9._-]+\/?$/.test(authorUrlRaw)
+  const authorUrl = /^https:\/\/(www\.)?threads\.com\/@[A-Za-z0-9._-]+\/?$/.test(authorUrlRaw)
     ? authorUrlRaw : "https://www.threads.com/";
-  const lines = String(post?.text || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const lines = String(post?.text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const cleanLines = lines.filter((line, index) => {
     if (index === 0 && line.replace(/^@/, "").toLowerCase() === author.toLowerCase()) return false;
-    return !/^\\d+\\s*(сек|секунд|мин|минут|ч|час|д|дн|s|m|h|d)\\.?$/i.test(line);
+    return !/^\d+\s*(сек|секунд|мин|минут|ч|час|д|дн|s|m|h|d)\.?$/i.test(line);
   });
-  const publication = cleanLines.join("\\n").slice(0, 1800) || "Текст публикации не удалось получить";
+  const publication = cleanLines.join("\n").slice(0, 1800) || "Текст публикации не удалось получить";
   const age = String(post?.time || "").trim();
   const html =
-    "🧵 <b>FERIXDI THREADS</b>\\n" +
-    "Автор: <a href=\"" + escapeTelegramHtml(authorUrl) + "\">@" + escapeTelegramHtml(author) + "</a>\\n\\n" +
-    "📝 <b>Публикация</b>\\n" + (age ? escapeTelegramHtml(age) + "\\n" : "") +
-    escapeTelegramHtml(publication) + "\\n\\n" +
-    "💬 <b>Готовый ответ</b>\\n" + escapeTelegramHtml(String(replyText || "").slice(0, 1000));
+    "🧵 <b>FERIXDI THREADS</b>\n" +
+    "Автор: <a href=\"" + escapeTelegramHtml(authorUrl) + "\">@" + escapeTelegramHtml(author) + "</a>\n\n" +
+    "📝 <b>Публикация</b>\n" + (age ? escapeTelegramHtml(age) + "\n" : "") +
+    escapeTelegramHtml(publication) + "\n\n" +
+    "💬 <b>Готовый ответ</b>\n" + escapeTelegramHtml(String(replyText || "").slice(0, 1000));
   await sendTelegramText(token, chatId, html);
   return { success: true };
 }
@@ -332,7 +332,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     if (message?.type === "FERIXDI_TELEGRAM_BIND") {
       const token = String(message.botToken || "").trim();
-      if (!/^\\d+:[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error("Некорректный токен Telegram-бота.");
+      if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) throw new Error("Некорректный токен Telegram-бота.");
       const me = await telegramApi(token, "getMe");
       const webhook = await telegramApi(token, "getWebhookInfo");
       if (webhook?.url) throw new Error("У этого бота включён webhook. Отключите его перед привязкой или используйте отдельного бота.");
@@ -340,7 +340,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const startUpdate = [...(updates || [])].reverse().find(update => {
         const msg = update.message;
         return msg?.chat?.type === "private" && msg?.from?.is_bot !== true &&
-          /^\\/start(?:\\s|$)/i.test(String(msg.text || ""));
+          /^\/start(?:\s|$)/i.test(String(msg.text || ""));
       });
       if (!startUpdate?.message?.chat?.id) {
         throw new Error("Не найдено сообщение /start. Откройте бота @" + me.username + " в Telegram, нажмите Start или отправьте /start, затем повторите привязку.");
@@ -354,7 +354,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const saved = await chrome.storage.local.get(["telegramBotToken", "telegramChatId"]);
       if (!saved.telegramBotToken || !saved.telegramChatId) throw new Error("Сначала привяжите Telegram-бота.");
       await sendTelegramText(saved.telegramBotToken, saved.telegramChatId,
-        "🧵 <b>FERIXDI THREADS</b>\\n\\nТестовое сообщение успешно отправлено. Отчёты о подтверждённых ответах будут приходить сюда.");
+        "🧵 <b>FERIXDI THREADS</b>\n\nТестовое сообщение успешно отправлено. Отчёты о подтверждённых ответах будут приходить сюда.");
       return { success: true };
     }
 
