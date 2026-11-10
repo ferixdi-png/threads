@@ -1,0 +1,40 @@
+name: Build FERIXDI Threads extension
+
+on:
+  push:
+    branches:
+      - feature/threads-extension-api-20261108
+    paths:
+      - 'manifest.json'
+      - 'background.js'
+      - 'content.js'
+      - 'options.html'
+      - 'options.js'
+      - 'popup.html'
+      - 'popup.js'
+      - '.github/workflows/build-extension.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: |
+          node --check background.js
+          node --check content.js
+          node --check options.js
+          node --check popup.js
+      - name: Package extension
+        run: |
+          mkdir -p dist
+          zip -j dist/FERIXDI-Threads.zip manifest.json background.js content.js options.html options.js popup.html popup.js
+      - name: Upload extension ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: FERIXDI-Threads
+          path: dist/FERIXDI-Threads.zip
+          if-no-files-found: error
+          retention-days: 30
