@@ -124,9 +124,16 @@ static ECDsa LoadOrCreateKey()
     {
         var protectedBytes = ProtectedData.Protect(
             exported, entropy, DataProtectionScope.CurrentUser);
-        var temporaryPath = protectedPath + ".tmp";
+        var temporaryPath = protectedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllBytes(temporaryPath, protectedBytes);
-        File.Move(temporaryPath, protectedPath, overwrite: false);
+        try
+        {
+            File.Move(temporaryPath, protectedPath, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(protectedPath))
+        {
+            File.Delete(temporaryPath);
+        }
     }
     finally
     {
@@ -134,6 +141,6 @@ static ECDsa LoadOrCreateKey()
     }
 
     var result = ECDsa.Create();
-    result.ImportPkcs8PrivateKey(created.ExportPkcs8PrivateKey(), out _);
+    result.ImportSubjectPublicKeyInfo(created.ExportSubjectPublicKeyInfo(), out _);
     return result;
 }
