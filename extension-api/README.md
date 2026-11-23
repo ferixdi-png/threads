@@ -33,13 +33,13 @@ The Windows release archive contains:
 - `native-host/Ferixdi.DeviceHost.exe`;
 - `native-host/Install-FerixdiNativeHost.ps1`.
 
-Install the extension in Chrome first. Open `chrome://extensions`, enable Developer mode if using an unpacked build, and copy the extension ID. Run PowerShell as the current Windows user (administrator rights are not required):
+Install the extension in Chrome first. Open `chrome://extensions`, enable Developer mode if using an unpacked build, and copy the extension ID(s). If profile IDs differ, separate them with commas. Run PowerShell as the current Windows user (administrator rights are not required):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\\native-host\\Install-FerixdiNativeHost.ps1 -ExtensionId YOUR_32_CHARACTER_EXTENSION_ID
 ```
 
-The installer copies the host to `%LOCALAPPDATA%\\FERIXDI\\NativeHost`, registers it for the current Windows user, and permits the specified extension ID. Restart Chrome after installation. The host registration is shared by all Chrome profiles under that Windows user; install the extension in each profile using the same extension ID.
+The installer copies the host to `%LOCALAPPDATA%\\FERIXDI\\NativeHost`, registers it for the current Windows user, and permits the specified extension ID. Restart Chrome after installation. The host registration is shared by all Chrome profiles under that Windows user; install the extension in each profile using the the corresponding extension ID in each profile.
 
 ## License administration API
 
