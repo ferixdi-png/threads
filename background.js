@@ -68,7 +68,7 @@ async function sha256Hex(value) {
 
 function randomNonce() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function buildApiHeaders(method, path, bodyText, token) {
@@ -80,7 +80,7 @@ async function buildApiHeaders(method, path, bodyText, token) {
     const timestamp = String(Date.now());
     const nonce = randomNonce();
     const bodyHash = await sha256Hex(bodyText || "");
-    const payload = [method.toUpperCase(), path, bodyHash, timestamp, nonce].join("\\n");
+    const payload = [method.toUpperCase(), path, bodyHash, timestamp, nonce].join("\n");
     const signature = await signWithNativeDevice(payload);
     headers["X-Ferixdi-Device-Timestamp"] = timestamp;
     headers["X-Ferixdi-Device-Nonce"] = nonce;
