@@ -195,7 +195,7 @@ async function initDb() {
     `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
      VALUES($1, NULL, TRUE, 'test', NULL)
      ON CONFLICT(code_hash) DO UPDATE
-     SET duration_hours = NULL, enabled = TRUE, plan = 'test', revoked_at = NULL`,
+     SET duration_hours = NULL, plan = 'test'`,
     [testCodeHash]
   );
   await pool.query("UPDATE licenses SET expires_at = NULL WHERE promo_code_hash = $1", [testCodeHash]);
@@ -214,7 +214,7 @@ async function initDb() {
 
 const auth = async (req, res, next) => {
   try {
-    const token = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
       `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, p.plan
@@ -253,7 +253,7 @@ const auth = async (req, res, next) => {
       }
 
       const bodyHash = crypto.createHash("sha256").update(req.rawBody || Buffer.alloc(0)).digest("hex");
-      const payload = [req.method.toUpperCase(), req.originalUrl, bodyHash, timestamp, nonce].join("\\n");
+      const payload = [req.method.toUpperCase(), req.originalUrl, bodyHash, timestamp, nonce].join("\n");
       const publicKey = crypto.createPublicKey({
         key: Buffer.from(license.device_public_key, "base64"),
         format: "der",
