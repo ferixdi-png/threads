@@ -17,6 +17,8 @@ services:
         generateValue: true
       - key: KIE_API_KEY
         sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
       - key: LICENSE_ADMIN_KEY
         sync: false
 
