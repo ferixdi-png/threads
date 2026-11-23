@@ -254,7 +254,7 @@ const auth = async (req, res, next) => {
 
       if (
         !license.device_public_key ||
-        !/^\\d{13}$/.test(timestamp) ||
+        !/^\d{13}$/.test(timestamp) ||
         !/^[A-Za-z0-9_-]{24,80}$/.test(nonce) ||
         !/^[A-Za-z0-9_-]{40,180}$/.test(signature) ||
         !Number.isFinite(timestampNumber) ||
@@ -925,7 +925,7 @@ app.post("/api/generate", auth, async (req, res) => {
     "Профессиональные термины: " + (customerSettings.useProfessionalTerms ? "можно по теме" : "простая лексика"),
     "Мягкий CTA: " + (customerSettings.useSoftCTA ? "разрешён только при явной уместности" : "не добавлять"),
     "Самопрезентация: " + (customerSettings.allowSelfPromotion ? "разрешена только при соответствии правилам владельца и контексту" : "запрещена")
-  ].join("\\n") : "";
+  ].join("\n") : "";
 
 
   if (postText.length < 10) {
