@@ -11,12 +11,11 @@ if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($ExtensionId)) {
-    $ExtensionId = Read-Host "Введите ID расширения из chrome://extensions"
+    $ExtensionId = Read-Host "Введите ID расширения из chrome://extensions (несколько ID можно разделить запятыми)"
 }
-$ExtensionId = $ExtensionId.Trim().ToLowerInvariant()
-
-if ($ExtensionId -notmatch "^[a-p]{32}$") {
-    throw "Некорректный ID расширения Chrome. Откройте chrome://extensions и скопируйте 32 символа ID."
+$extensionIds = @($ExtensionId -split "[,;\\s]+" | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+if ($extensionIds.Count -eq 0 -or @($extensionIds | Where-Object { $_ -notmatch "^[a-p]{32}$" }).Count -gt 0) {
+    throw "Некорректный ID расширения Chrome. Каждый ID должен содержать 32 символа a-p."
 }
 
 $installDir = Join-Path $env:LOCALAPPDATA "FERIXDI\NativeHost"
@@ -30,7 +29,7 @@ $manifest = [ordered]@{
     description = "FERIXDI Threads device identity provider"
     path = [System.IO.Path]::GetFullPath($installedHostExe)
     type = "stdio"
-    allowed_origins = @("chrome-extension://$ExtensionId/")
+    allowed_origins = @($extensionIds | ForEach-Object { "chrome-extension://$_/" })
 }
 
 $manifestJson = $manifest | ConvertTo-Json -Depth 4
