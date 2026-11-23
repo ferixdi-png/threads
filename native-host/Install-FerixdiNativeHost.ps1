@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf)) {
 if ([string]::IsNullOrWhiteSpace($ExtensionId)) {
     $ExtensionId = Read-Host "Введите ID расширения из chrome://extensions (несколько ID можно разделить запятыми)"
 }
-$extensionIds = @($ExtensionId -split "[,;\\s]+" | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+$extensionIds = @($ExtensionId -split "[,;\s]+" | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
 if ($extensionIds.Count -eq 0 -or @($extensionIds | Where-Object { $_ -notmatch "^[a-p]{32}$" }).Count -gt 0) {
     throw "Некорректный ID расширения Chrome. Каждый ID должен содержать 32 символа a-p."
 }
