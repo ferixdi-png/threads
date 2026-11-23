@@ -1,0 +1,50 @@
+name: Build FERIXDI Threads device host
+
+on:
+  push:
+    branches:
+      - feature/device-bound-licensing-20261123
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained native host
+        run: dotnet publish native-host/Ferixdi.DeviceHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o native-host/publish
+
+      - name: Package extension and installer
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "ferixdi-release"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $tracked = git ls-files
+          foreach ($file in $tracked) {
+            if ($file -match '^(extension-api/|native-host/|\.github/)' ) { continue }
+            $source = Join-Path $env:GITHUB_WORKSPACE $file
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+            $target = Join-Path $stage $file
+            New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
+            Copy-Item -LiteralPath $source -Destination $target -Force
+          }
+          $hostDir = Join-Path $stage "native-host"
+          New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
+          Copy-Item native-host/Install-FerixdiNativeHost.ps1 $hostDir
+          Copy-Item native-host/publish/Ferixdi.DeviceHost.exe $hostDir
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath (Join-Path $env:RUNNER_TEMP "FERIXDI-Threads-Windows.zip") -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FERIXDI-Threads-Windows
+          path: ${{ runner.temp }}/FERIXDI-Threads-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
