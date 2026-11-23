@@ -37,9 +37,60 @@ async function getInstallationId() {
   return installationId;
 }
 
-async function getJson(path, token) {
+const NATIVE_DEVICE_HOST = "com.ferixdi.device";
+
+function nativeDeviceMessage(message) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendNativeMessage(NATIVE_DEVICE_HOST, message, response => {
+      const nativeError = chrome.runtime.lastError;
+      if (nativeError) return reject(new Error("Компонент проверки устройства не установлен. Установите FERIXDI Device Host."));
+      if (!response?.success) return reject(new Error(response?.error || "Не удалось проверить устройство."));
+      resolve(response);
+    });
+  });
+}
+
+async function getNativeDevicePublicKey() {
+  const result = await nativeDeviceMessage({ action: "getPublicKey" });
+  return result.publicKey;
+}
+
+async function signWithNativeDevice(payload) {
+  const result = await nativeDeviceMessage({ action: "sign", payload });
+  return result.signature;
+}
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function randomNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+async function buildApiHeaders(method, path, bodyText, token) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+
+  const saved = await chrome.storage.local.get("licensePlan");
+  if (token && saved.licensePlan === "full") {
+    const timestamp = String(Date.now());
+    const nonce = randomNonce();
+    const bodyHash = await sha256Hex(bodyText || "");
+    const payload = [method.toUpperCase(), path, bodyHash, timestamp, nonce].join("\\n");
+    const signature = await signWithNativeDevice(payload);
+    headers["X-Ferixdi-Device-Timestamp"] = timestamp;
+    headers["X-Ferixdi-Device-Nonce"] = nonce;
+    headers["X-Ferixdi-Device-Signature"] = signature;
+  }
+  return headers;
+}
+
+async function getJson(path, token) {
+  const headers = await buildApiHeaders("GET", path, "", token);
   const response = await fetch(API_BASE_URL + path, { headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || ("Ошибка сервера: " + response.status));
@@ -47,12 +98,13 @@ async function getJson(path, token) {
 }
 
 async function postJson(path, body, token) {
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const bodyText = JSON.stringify(body);
+  const headers = await buildApiHeaders("POST", path, bodyText, token);
+  headers["Content-Type"] = "application/json";
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
     headers,
-    body: JSON.stringify(body)
+    body: bodyText
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -61,6 +113,29 @@ async function postJson(path, body, token) {
     }
     throw new Error(data.error || `Ошибка сервера: ${response.status}`);
   }
+  return data;
+}
+
+async function getDeviceActivationProof() {
+  const response = await fetch(API_BASE_URL + "/api/device/challenge", { method: "POST" });
+  const challenge = await response.json().catch(() => ({}));
+  if (!response.ok || !challenge.nonce || !challenge.challengeToken) {
+    throw new Error(challenge.error || "Не удалось получить проверочный запрос устройства.");
+  }
+  const publicKey = await getNativeDevicePublicKey();
+  const signature = await signWithNativeDevice(challenge.nonce);
+  return { devicePublicKey: publicKey, challengeToken: challenge.challengeToken, deviceSignature: signature };
+}
+
+async function refreshTestLicense() {
+  const installationId = await getInstallationId();
+  const data = await postJson("/api/license/refresh", { installationId });
+  await chrome.storage.local.set({
+    licenseToken: data.token,
+    licenseExpiresAt: null,
+    licensePlan: "test",
+    intervalMin: 180
+  });
   return data;
 }
 
@@ -398,16 +473,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_GET_LICENSE") {
-      const data = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt"]);
+      let data = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "licensePlan"]);
+      if (data.licensePlan === "test" && (!data.licenseToken || (data.licenseExpiresAt && new Date(data.licenseExpiresAt).getTime() <= Date.now()))) {
+        try {
+          await refreshTestLicense();
+          data = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "licensePlan"]);
+        } catch {}
+      }
       const active = Boolean(
         data.licenseToken &&
-        data.licenseExpiresAt &&
-        new Date(data.licenseExpiresAt).getTime() > Date.now()
+        (!data.licenseExpiresAt || new Date(data.licenseExpiresAt).getTime() > Date.now())
       );
       if (!active) return { success: true, active: false, expiresAt: data.licenseExpiresAt || null };
       const status = await getJson("/api/license/status", data.licenseToken);
       await chrome.storage.local.set({ licensePlan: status.plan || "full" });
-      return { success: true, active: true, expiresAt: data.licenseExpiresAt, ...status };
+      return { success: true, active: true, expiresAt: status.expiresAt ?? data.licenseExpiresAt ?? null, ...status };
     }
 
     if (message?.type === "FERIXDI_TELEGRAM_START") {
@@ -425,7 +505,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const authStatus = await getJson("/api/telegram/status?state=" + encodeURIComponent(savedAuth.telegramAuthState));
       if (!authStatus.authenticated || !authStatus.ticket) throw new Error("Сначала подтвердите Telegram на открывшейся странице, затем вернитесь сюда.");
       const installationId = await getInstallationId();
-      const data = await postJson("/api/activate", { code, installationId, telegramTicket: authStatus.ticket });
+      let deviceProof = {};
+      try {
+        deviceProof = await getDeviceActivationProof();
+      } catch {}
+      const data = await postJson("/api/activate", {
+        code,
+        installationId,
+        telegramTicket: authStatus.ticket,
+        ...deviceProof
+      });
       await chrome.storage.local.remove("telegramAuthState");
       await chrome.storage.local.set({
         licenseToken: data.token,
@@ -438,8 +527,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     if (message?.type === "FERIXDI_AUTOMATION_START") {
       const saved = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "intervalMin"]);
-      if (!saved.licenseToken || !saved.licenseExpiresAt ||
-          new Date(saved.licenseExpiresAt).getTime() <= Date.now()) {
+      if (saved.licensePlan === "test" && saved.licenseToken &&
+          saved.licenseExpiresAt && new Date(saved.licenseExpiresAt).getTime() <= Date.now()) {
+        await refreshTestLicense();
+      }
+      const refreshed = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt"]);
+      if (!refreshed.licenseToken || (refreshed.licenseExpiresAt &&
+          new Date(refreshed.licenseExpiresAt).getTime() <= Date.now())) {
         throw new Error("Для запуска автоматизации сначала активируйте доступ.");
       }
       const licenseStatus = await getJson("/api/license/status", saved.licenseToken);
