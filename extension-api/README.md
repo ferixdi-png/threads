@@ -4,7 +4,7 @@ Node.js API used by the FERIXDI Threads Chrome extension.
 
 ## Render deployment
 
-The API is deployed from `extension-api/` on Render and uses PostgreSQL for license state. Keep the production database on a persistent paid plan; the current free PostgreSQL instance has a scheduled expiry and must be upgraded or migrated before that date.
+The API is deployed from `extension-api/` on Render and uses PostgreSQL for license state. The current deployment may remain on Render Free during initial rollout. The current free PostgreSQL instance has a scheduled expiry on 2026-12-08, so upgrade it or migrate the data before that date. Free services may sleep and have lower availability; this is acceptable for initial testing, not a long-term production guarantee.
 
 Required environment variables:
 - `DATABASE_URL` — PostgreSQL connection string.
@@ -104,4 +104,4 @@ Endpoints:
 
 ## Important
 
-The database migration makes `ferixditest` perpetual, disables `ferixdiuse30`, and revokes all licenses issued from `ferixdiuse30`. Deploy this migration only after confirming the impact on existing customers and securing a permanent PostgreSQL plan. Test activation, cross-profile device sharing, second-device rejection, revocation, test limits, KIE responses, CORS, and real Chrome-extension communication end to end before customer release.
+The database migration runs in one PostgreSQL transaction: it makes `ferixditest` perpetual, disables `ferixdiuse30`, and revokes all licenses issued from `ferixdiuse30`. The initial rollout may use Render Free as requested. Secure a database export/backup before applying the migration, and upgrade or migrate the Free database before 2026-12-08. Test activation, cross-profile device sharing, second-device rejection, revocation, test limits, KIE responses, CORS, and real Chrome-extension communication end to end before customer release.
