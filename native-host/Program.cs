@@ -93,7 +93,7 @@ static byte[]? ReadExact(Stream stream, int length)
 
 static ECDsa LoadOrCreateKey()
 {
-    using var mutex = new Mutex(false, @"Local\\FERIXDI.DeviceIdentity.Key");
+    using var mutex = new Mutex(false, @"Local\FERIXDI.DeviceIdentity.Key");
     try { mutex.WaitOne(); }
     catch (AbandonedMutexException) { }
 
