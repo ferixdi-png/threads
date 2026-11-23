@@ -486,8 +486,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       );
       if (!active) return { success: true, active: false, expiresAt: data.licenseExpiresAt || null };
       const status = await getJson("/api/license/status", data.licenseToken);
-      await chrome.storage.local.set({ licensePlan: status.plan || "full" });
-      return { success: true, active: true, expiresAt: status.expiresAt ?? data.licenseExpiresAt ?? null, ...status };
+      await chrome.storage.local.set({
+        licensePlan: status.plan || "full",
+        licenseExpiresAt: status.expiresAt ?? null
+      });
+      return { success: true, active: true, expiresAt: status.expiresAt ?? null, ...status };
     }
 
     if (message?.type === "FERIXDI_TELEGRAM_START") {
