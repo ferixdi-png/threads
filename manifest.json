@@ -9,7 +9,8 @@
     "alarms",
     "activeTab",
     "scripting",
-    "clipboardWrite"
+    "clipboardWrite",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://www.threads.com/*",
