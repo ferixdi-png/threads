@@ -19,6 +19,13 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Validate JavaScript syntax
+        shell: pwsh
+        run: |
+          node --check extension-api/server.js
+          node --check background.js
+          node --check popup.js
+
       - name: Publish self-contained native host
         run: dotnet publish native-host/Ferixdi.DeviceHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o native-host/publish
 
