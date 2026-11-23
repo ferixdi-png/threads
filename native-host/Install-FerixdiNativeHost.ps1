@@ -19,7 +19,7 @@ if ($ExtensionId -notmatch "^[a-p]{32}$") {
     throw "Некорректный ID расширения Chrome. Откройте chrome://extensions и скопируйте 32 символа ID."
 }
 
-$installDir = Join-Path $env:LOCALAPPDATA "FERIXDI\\NativeHost"
+$installDir = Join-Path $env:LOCALAPPDATA "FERIXDI\NativeHost"
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 $installedHostExe = Join-Path $installDir "Ferixdi.DeviceHost.exe"
 Copy-Item -LiteralPath $hostExe -Destination $installedHostExe -Force
