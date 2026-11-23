@@ -39,7 +39,7 @@ Install the extension in Chrome first. Open `chrome://extensions`, enable Develo
 powershell -ExecutionPolicy Bypass -File .\\native-host\\Install-FerixdiNativeHost.ps1 -ExtensionId YOUR_32_CHARACTER_EXTENSION_ID
 ```
 
-The installer copies the host to `%LOCALAPPDATA%\\FERIXDI\\NativeHost`, registers it for the current Windows user, and permits the specified extension ID. Restart Chrome after installation. The host registration is shared by all Chrome profiles under that Windows user; install the extension in each profile using the the corresponding extension ID in each profile.
+The installer copies the host to `%LOCALAPPDATA%\\FERIXDI\\NativeHost`, registers it for the current Windows user, and permits the specified extension ID. Restart Chrome after installation. The host registration is shared by all Chrome profiles under that Windows user; install the extension in each profile using the corresponding extension ID in each profile.
 
 ## License administration API
 
