@@ -315,6 +315,7 @@ app.get("/api/license/status", auth, async (req, res) => {
     if (req.plan !== "test") {
       return res.json({
         plan: "full",
+        expiresAt: null,
         dailyLimit: null,
         used: null,
         remaining: null,
@@ -338,6 +339,7 @@ app.get("/api/license/status", auth, async (req, res) => {
 
     return res.json({
       plan: "test",
+      expiresAt: null,
       dailyLimit: 20,
       used,
       remaining: Math.max(0, 20 - used),
