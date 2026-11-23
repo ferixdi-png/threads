@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/device-bound-licensing-20261123
+  pull_request:
+    branches:
+      - feature/threads-extension-api-20261108
   workflow_dispatch:
 
 permissions:
