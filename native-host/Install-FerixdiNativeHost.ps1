@@ -19,16 +19,22 @@ if ($ExtensionId -notmatch "^[a-p]{32}$") {
     throw "Некорректный ID расширения Chrome. Откройте chrome://extensions и скопируйте 32 символа ID."
 }
 
-$manifestPath = Join-Path $PSScriptRoot "$hostName.json"
+$installDir = Join-Path $env:LOCALAPPDATA "FERIXDI\\NativeHost"
+New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+$installedHostExe = Join-Path $installDir "Ferixdi.DeviceHost.exe"
+Copy-Item -LiteralPath $hostExe -Destination $installedHostExe -Force
+
+$manifestPath = Join-Path $installDir "$hostName.json"
 $manifest = [ordered]@{
     name = $hostName
     description = "FERIXDI Threads device identity provider"
-    path = [System.IO.Path]::GetFullPath($hostExe)
+    path = [System.IO.Path]::GetFullPath($installedHostExe)
     type = "stdio"
     allowed_origins = @("chrome-extension://$ExtensionId/")
 }
 
-$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+$manifestJson = $manifest | ConvertTo-Json -Depth 4
+[System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
 $registryPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
 New-Item -Path $registryPath -Force | Out-Null
 Set-Item -Path $registryPath -Value $manifestPath
