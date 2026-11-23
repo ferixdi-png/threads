@@ -122,98 +122,99 @@ async function initDb() {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext('ferixdi-license-schema-v1'))");
-  await client.query(`CREATE TABLE IF NOT EXISTS promo_codes (
-    code_hash TEXT PRIMARY KEY,
-    duration_hours INTEGER,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    plan TEXT NOT NULL DEFAULT 'commercial',
-    revoked_at TIMESTAMPTZ
-  )`);
-  await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'commercial'");
-  await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
-  await client.query("ALTER TABLE promo_codes DROP CONSTRAINT IF EXISTS promo_codes_duration_hours_check");
-  await client.query("ALTER TABLE promo_codes ALTER COLUMN duration_hours DROP NOT NULL");
-  await client.query("ALTER TABLE promo_codes ADD CONSTRAINT promo_codes_duration_hours_check CHECK (duration_hours IS NULL OR duration_hours > 0)");
+    await client.query(`CREATE TABLE IF NOT EXISTS promo_codes (
+      code_hash TEXT PRIMARY KEY,
+      duration_hours INTEGER,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      plan TEXT NOT NULL DEFAULT 'commercial',
+      revoked_at TIMESTAMPTZ
+    )`);
+    await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'commercial'");
+    await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
+    await client.query("ALTER TABLE promo_codes DROP CONSTRAINT IF EXISTS promo_codes_duration_hours_check");
+    await client.query("ALTER TABLE promo_codes ALTER COLUMN duration_hours DROP NOT NULL");
+    await client.query("ALTER TABLE promo_codes ADD CONSTRAINT promo_codes_duration_hours_check CHECK (duration_hours IS NULL OR duration_hours > 0)");
 
-  await client.query(`CREATE TABLE IF NOT EXISTS licenses (
-    installation_hash TEXT PRIMARY KEY,
-    promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
-    activated_at TIMESTAMPTZ NOT NULL,
-    expires_at TIMESTAMPTZ,
-    revoked BOOLEAN NOT NULL DEFAULT FALSE,
-    device_public_key TEXT,
-    telegram_user_hash TEXT,
-    revoked_at TIMESTAMPTZ
-  )`);
-  await client.query("ALTER TABLE licenses ALTER COLUMN expires_at DROP NOT NULL");
-  await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS device_public_key TEXT");
-  await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS telegram_user_hash TEXT");
-  await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
+    await client.query(`CREATE TABLE IF NOT EXISTS licenses (
+      installation_hash TEXT PRIMARY KEY,
+      promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
+      activated_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ,
+      revoked BOOLEAN NOT NULL DEFAULT FALSE,
+      device_public_key TEXT,
+      telegram_user_hash TEXT,
+      revoked_at TIMESTAMPTZ
+    )`);
+    await client.query("ALTER TABLE licenses ALTER COLUMN expires_at DROP NOT NULL");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS device_public_key TEXT");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS telegram_user_hash TEXT");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
 
-  await client.query(`CREATE TABLE IF NOT EXISTS daily_usage (
-    installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE,
-    usage_date DATE NOT NULL,
-    replies_count INTEGER NOT NULL DEFAULT 0 CHECK (replies_count >= 0),
-    last_reply_at TIMESTAMPTZ
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS daily_usage (
+      installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE,
+      usage_date DATE NOT NULL,
+      replies_count INTEGER NOT NULL DEFAULT 0 CHECK (replies_count >= 0),
+      last_reply_at TIMESTAMPTZ
+    )`);
 
-  await client.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
-    state_hash TEXT PRIMARY KEY,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    telegram_user_hash TEXT,
-    ticket TEXT UNIQUE,
-    ticket_expires_at TIMESTAMPTZ,
-    consumed_at TIMESTAMPTZ
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
+      state_hash TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      telegram_user_hash TEXT,
+      ticket TEXT UNIQUE,
+      ticket_expires_at TIMESTAMPTZ,
+      consumed_at TIMESTAMPTZ
+    )`);
 
-  await client.query(`CREATE TABLE IF NOT EXISTS promo_redemptions (
-    promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
-    telegram_user_hash TEXT NOT NULL,
-    redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (promo_code_hash, telegram_user_hash)
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS promo_redemptions (
+      promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
+      telegram_user_hash TEXT NOT NULL,
+      redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (promo_code_hash, telegram_user_hash)
+    )`);
 
-  await client.query(`CREATE TABLE IF NOT EXISTS commercial_redemptions (
-    promo_code_hash TEXT PRIMARY KEY REFERENCES promo_codes(code_hash),
-    device_hash TEXT NOT NULL,
-    activated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS commercial_redemptions (
+      promo_code_hash TEXT PRIMARY KEY REFERENCES promo_codes(code_hash),
+      device_hash TEXT NOT NULL,
+      activated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
 
-  await client.query(`CREATE TABLE IF NOT EXISTS device_request_nonces (
-    device_hash TEXT NOT NULL,
-    nonce TEXT NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (device_hash, nonce)
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS device_request_nonces (
+      device_hash TEXT NOT NULL,
+      nonce TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (device_hash, nonce)
+    )`);
 
-  await client.query("CREATE INDEX IF NOT EXISTS telegram_auth_sessions_expiry_idx ON telegram_auth_sessions(expires_at)");
-  await client.query("CREATE INDEX IF NOT EXISTS device_request_nonces_expiry_idx ON device_request_nonces(expires_at)");
+    await client.query("CREATE INDEX IF NOT EXISTS telegram_auth_sessions_expiry_idx ON telegram_auth_sessions(expires_at)");
+    await client.query("CREATE INDEX IF NOT EXISTS device_request_nonces_expiry_idx ON device_request_nonces(expires_at)");
 
-  const testCodeHash = sha("ferixditest");
-  const oldCommercialCodeHash = sha("ferixdiuse30");
+    const testCodeHash = sha("ferixditest");
+    const oldCommercialCodeHash = sha("ferixdiuse30");
 
-  // Тестовый код остаётся многоразовым для разных пользователей и бессрочным.
-  // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
-  await client.query(
-    `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
-     VALUES($1, NULL, TRUE, 'test', NULL)
-     ON CONFLICT(code_hash) DO UPDATE
-     SET duration_hours = NULL, plan = 'test'`,
-    [testCodeHash]
-  );
-  await client.query("UPDATE licenses SET expires_at = NULL WHERE promo_code_hash = $1", [testCodeHash]);
+    // Тестовый код остаётся многоразовым для разных пользователей и бессрочным.
+    // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
+    await client.query(
+      `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
+       VALUES($1, NULL, TRUE, 'test', NULL)
+       ON CONFLICT(code_hash) DO UPDATE
+       SET duration_hours = NULL, plan = 'test'`,
+      [testCodeHash]
+    );
+    await client.query("UPDATE licenses SET expires_at = NULL WHERE promo_code_hash = $1", [testCodeHash]);
 
-  // Старый коммерческий код и все выданные по нему лицензии отзываются.
-  // Повторный запуск не включает его обратно.
-  await client.query(
-    "UPDATE promo_codes SET enabled = FALSE, revoked_at = COALESCE(revoked_at, NOW()) WHERE code_hash = $1",
-    [oldCommercialCodeHash]
-  );
-  await client.query(
-    "UPDATE licenses SET revoked = TRUE, revoked_at = COALESCE(revoked_at, NOW()) WHERE promo_code_hash = $1",
-    [oldCommercialCodeHash]
-  );
+    // Старый коммерческий код и все выданные по нему лицензии отзываются.
+    // Повторный запуск не включает его обратно.
+    await client.query(
+      "UPDATE promo_codes SET enabled = FALSE, revoked_at = COALESCE(revoked_at, NOW()) WHERE code_hash = $1",
+      [oldCommercialCodeHash]
+    );
+    await client.query(
+      "UPDATE licenses SET revoked = TRUE, revoked_at = COALESCE(revoked_at, NOW()) WHERE promo_code_hash = $1",
+      [oldCommercialCodeHash]
+    );
+
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
