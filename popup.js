@@ -44,6 +44,7 @@ async function refreshLicense() {
   const upgradeNotice = document.getElementById("upgradeNotice");
   try {
     const result = await send({ type: "FERIXDI_GET_LICENSE" });
+    if (!result?.success) throw new Error(result?.error || "Не удалось проверить лицензию.");
     if (upgradeNotice) upgradeNotice.hidden = Boolean(result?.active && result.plan === "full");
     if (result?.active && result.plan === "test") {
       licenseStatus.textContent =
@@ -69,9 +70,9 @@ async function refreshLicense() {
       licenseForm.hidden = false;
       document.getElementById("telegramLogin").hidden = false;
     }
-  } catch {
+  } catch (error) {
     if (upgradeNotice) upgradeNotice.hidden = false;
-    licenseStatus.textContent = "Не удалось проверить доступ. Проверьте подключение к серверу.";
+    licenseStatus.textContent = error?.message || "Не удалось проверить доступ. Проверьте подключение к серверу.";
   }
 }
 
