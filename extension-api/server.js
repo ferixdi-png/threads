@@ -615,7 +615,15 @@ app.post("/api/activate", async (req, res) => {
     await client.query(
       `INSERT INTO licenses(
         installation_hash,promo_code_hash,activated_at,expires_at,revoked,device_public_key,telegram_user_hash
-      ) VALUES($1,$2,NOW(),NULL,FALSE,$3,$4)`,
+      ) VALUES($1,$2,NOW(),NULL,FALSE,$3,$4)
+       ON CONFLICT(installation_hash) DO UPDATE
+       SET promo_code_hash=EXCLUDED.promo_code_hash,
+           activated_at=EXCLUDED.activated_at,
+           expires_at=NULL,
+           revoked=FALSE,
+           device_public_key=EXCLUDED.device_public_key,
+           telegram_user_hash=EXCLUDED.telegram_user_hash,
+           revoked_at=NULL`,
       [licenseKey, sha(code), storedPublicKey, telegramUserHash]
     );
     await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
