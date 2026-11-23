@@ -93,54 +93,56 @@ static byte[]? ReadExact(Stream stream, int length)
 
 static ECDsa LoadOrCreateKey()
 {
-    var directory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "FERIXDI", "DeviceIdentity");
-    Directory.CreateDirectory(directory);
+    using var mutex = new Mutex(false, @"Local\\FERIXDI.DeviceIdentity.Key");
+    try { mutex.WaitOne(); }
+    catch (AbandonedMutexException) { }
 
-    var protectedPath = Path.Combine(directory, "device-key.dpapi");
-    var entropy = Encoding.UTF8.GetBytes("FERIXDI-THREADS-DEVICE-KEY-V1");
-
-    if (File.Exists(protectedPath))
+    try
     {
-        var protectedBytes = File.ReadAllBytes(protectedPath);
-        var privateBytes = ProtectedData.Unprotect(
-            protectedBytes, entropy, DataProtectionScope.CurrentUser);
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FERIXDI", "DeviceIdentity");
+        Directory.CreateDirectory(directory);
+
+        var protectedPath = Path.Combine(directory, "device-key.dpapi");
+        var entropy = Encoding.UTF8.GetBytes("FERIXDI-THREADS-DEVICE-KEY-V1");
+
+        if (File.Exists(protectedPath))
+        {
+            var protectedBytes = File.ReadAllBytes(protectedPath);
+            var privateBytes = ProtectedData.Unprotect(
+                protectedBytes, entropy, DataProtectionScope.CurrentUser);
+            try
+            {
+                var existing = ECDsa.Create();
+                existing.ImportPkcs8PrivateKey(privateBytes, out _);
+                return existing;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(privateBytes);
+            }
+        }
+
+        using var created = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var exported = created.ExportPkcs8PrivateKey();
         try
         {
-            var existing = ECDsa.Create();
-            existing.ImportPkcs8PrivateKey(privateBytes, out _);
-            return existing;
+            var protectedBytes = ProtectedData.Protect(
+                exported, entropy, DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(protectedPath, protectedBytes);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(privateBytes);
+            CryptographicOperations.ZeroMemory(exported);
         }
-    }
 
-    using var created = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    var exported = created.ExportPkcs8PrivateKey();
-    try
-    {
-        var protectedBytes = ProtectedData.Protect(
-            exported, entropy, DataProtectionScope.CurrentUser);
-        var temporaryPath = protectedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllBytes(temporaryPath, protectedBytes);
-        try
-        {
-            File.Move(temporaryPath, protectedPath, overwrite: false);
-        }
-        catch (IOException) when (File.Exists(protectedPath))
-        {
-            File.Delete(temporaryPath);
-        }
+        var result = ECDsa.Create();
+        result.ImportSubjectPublicKeyInfo(created.ExportSubjectPublicKeyInfo(), out _);
+        return result;
     }
     finally
     {
-        CryptographicOperations.ZeroMemory(exported);
+        mutex.ReleaseMutex();
     }
-
-    var result = ECDsa.Create();
-    result.ImportSubjectPublicKeyInfo(created.ExportSubjectPublicKeyInfo(), out _);
-    return result;
 }
