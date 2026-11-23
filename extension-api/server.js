@@ -580,17 +580,28 @@ app.post("/api/activate", async (req, res) => {
       );
       if (existing.rowCount) {
         const row = existing.rows[0];
-        if (row.revoked || row.revoked_at) {
-          await client.query("ROLLBACK");
-          return res.status(403).json({ error: "Лицензия этого устройства отозвана. Обратитесь в поддержку." });
-        }
         if (row.promo_code_hash === sha(code)) {
+          if (row.revoked || row.revoked_at) {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ error: "Эта лицензия отозвана и не может быть активирована повторно." });
+          }
           await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
           await client.query("COMMIT");
           return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: null, plan: "full" });
         }
-        await client.query("ROLLBACK");
-        return res.status(409).json({ error: "На этом компьютере уже активирована коммерческая лицензия." });
+        if (!row.revoked && !row.revoked_at) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "На этом компьютере уже активирована коммерческая лицензия." });
+        }
+
+        // Отозванную лицензию можно заменить новым промокодом, но прежний код остаётся отозванным.
+        await client.query(
+          `UPDATE licenses
+           SET promo_code_hash=$2, activated_at=NOW(), expires_at=NULL,
+               revoked=FALSE, device_public_key=$3, telegram_user_hash=$4, revoked_at=NULL
+           WHERE installation_hash=$1`,
+          [licenseKey, sha(code), storedPublicKey, telegramUserHash]
+        );
       }
 
       if (!redemption.rowCount) {
