@@ -51,14 +51,14 @@ async function refreshLicense() {
         "Подготовлено ответов сегодня: " + result.used + " из 20\n" +
         "Осталось сегодня: " + result.remaining + "\n" +
         "Интервал между ответами: 3 минуты\n" +
-        "Доступ до: " + formatDate(result.expiresAt);
+        (result.expiresAt ? "Доступ до: " + formatDate(result.expiresAt) : "Доступ: бессрочно");
       licenseForm.hidden = true;
       document.getElementById("telegramLogin").hidden = true;
     } else if (result?.active && result.plan === "full") {
       licenseStatus.textContent =
         "ПОЛНЫЙ ДОСТУП FERIXDI\n" +
         "Без внутренних лимитов на количество ответов в сутки и интервал\n" +
-        "Действует до: " + formatDate(result.expiresAt);
+        (result.expiresAt ? "Действует до: " + formatDate(result.expiresAt) : "Действует бессрочно");
       licenseForm.hidden = true;
       document.getElementById("telegramLogin").hidden = true;
     } else {
