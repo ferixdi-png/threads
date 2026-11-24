@@ -700,6 +700,8 @@ app.post("/api/generate", auth, async (req, res) => {
     // не теряем его из-за неуказанного поля.
     const category = String(parsed.category || (parsedComment ? "advice" : "skip")).toLowerCase();
     const skipReason = String(parsed.reason || "").replace(/\s+/g, " ").trim().slice(0, 180);
+    // Диагностика частоты пропусков без записи текста публикаций или комментариев.
+    console.log("Generation decision", JSON.stringify({ category, reason: category === "skip" ? skipReason : "", postLength: postText.length, plan: req.plan }));
     let comment = String(parsed.comment || "")
       .replace(/\s+/g, " ")
       .trim();
