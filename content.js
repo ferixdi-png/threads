@@ -234,8 +234,8 @@
       for (const anchor of card.querySelectorAll('a[href]')) {
         try {
           const parsed = new URL(anchor.getAttribute("href") || "", location.origin);
-          if (/\\/post\\/[^/]+/.test(parsed.pathname) &&
-              /(^|\\.)threads\\.(com|net)$/i.test(parsed.hostname)) return parsed.href.split("?")[0];
+          if (/\/post\/[^/]+/.test(parsed.pathname) &&
+              /(^|\.)threads\.(com|net)$/i.test(parsed.hostname)) return parsed.href.split("?")[0];
         } catch {}
       }
       return "";
@@ -245,8 +245,8 @@
       const anchors = [...document.querySelectorAll('a[href]')].filter(anchor => {
         try {
           const parsed = new URL(anchor.getAttribute("href") || "", location.origin);
-          return /\\/post\\/[^/]+/.test(parsed.pathname) &&
-            /(^|\\.)threads\\.(com|net)$/i.test(parsed.hostname);
+          return /\/post\/[^/]+/.test(parsed.pathname) &&
+            /(^|\.)threads\.(com|net)$/i.test(parsed.hostname);
         } catch { return false; }
       });
       const linked = [...new Set(anchors
