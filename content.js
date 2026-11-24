@@ -144,9 +144,10 @@
         ""
       ).trim();
 
+      // Пустой/неотрисованный счётчик — неизвестное значение, а не ноль.
+      // Threads часто не показывает число рядом с SVG или меняет разметку кнопки.
       const parsed = parseCount(raw);
       if (parsed !== null) result[key] = parsed;
-      else if (!raw) result[key] = 0;
     }
 
     return result;
@@ -226,8 +227,75 @@
       };
       throw new Error("После обновления Threads лента не появилась за 30 секунд. " + JSON.stringify(diagnostic));
     }
-    cards = cards.slice(0, 120);
-    automationLog("Лента загружена. Публикаций на экране: " + cards.length);
+    // Собираем не только уже видимые карточки: постепенно прокручиваем ленту,
+    // чтобы Threads подгрузил следующие публикации. Храним ссылки на DOM-карточки
+    // и дедуплицируем их по URL публикации.
+    const cardUrl = card => {
+      for (const anchor of card.querySelectorAll('a[href]')) {
+        try {
+          const parsed = new URL(anchor.getAttribute("href") || "", location.origin);
+          if (/\\/post\\/[^/]+/.test(parsed.pathname) &&
+              /(^|\\.)threads\\.(com|net)$/i.test(parsed.hostname)) return parsed.href.split("?")[0];
+        } catch {}
+      }
+      return "";
+    };
+    const collected = new Map();
+    const collectVisibleCards = () => {
+      const anchors = [...document.querySelectorAll('a[href]')].filter(anchor => {
+        try {
+          const parsed = new URL(anchor.getAttribute("href") || "", location.origin);
+          return /\\/post\\/[^/]+/.test(parsed.pathname) &&
+            /(^|\\.)threads\\.(com|net)$/i.test(parsed.hostname);
+        } catch { return false; }
+      });
+      const linked = [...new Set(anchors
+        .map(anchor => anchor.closest('[data-pressable-container="true"]') || anchor.closest("article"))
+        .filter(Boolean))];
+      const current = linked.length ? linked : [...document.querySelectorAll('[data-pressable-container="true"]')];
+      for (const card of current) {
+        const url = cardUrl(card);
+        if (url && !collected.has(url)) collected.set(url, card);
+      }
+      return current.length;
+    };
+
+    collectVisibleCards();
+    const firstCard = cards[0];
+    let scrollContainer = null;
+    for (let node = firstCard; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollHeight > node.clientHeight + 180) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") {
+          scrollContainer = node;
+          break;
+        }
+      }
+    }
+    const documentScroller = document.scrollingElement || document.documentElement;
+    const scrollTarget = scrollContainer || documentScroller;
+    const originalScrollTop = scrollTarget.scrollTop;
+    const maxScrolls = 8;
+    let previousCount = collected.size;
+    let stagnant = 0;
+    for (let pass = 0; pass < maxScrolls; pass++) {
+      const step = Math.max(450, Math.floor((scrollTarget.clientHeight || window.innerHeight || 800) * 0.72));
+      scrollTarget.scrollTop = Math.min(scrollTarget.scrollTop + step, scrollTarget.scrollHeight);
+      if (!scrollContainer) window.scrollTo(0, scrollTarget.scrollTop);
+      await wait(750);
+      collectVisibleCards();
+      if (collected.size === previousCount) stagnant++;
+      else stagnant = 0;
+      previousCount = collected.size;
+      if (stagnant >= 2 || collected.size >= 300) break;
+    }
+    // Возвращаем пользователя к исходному месту в ленте.
+    scrollTarget.scrollTop = originalScrollTop;
+    if (!scrollContainer) window.scrollTo(0, originalScrollTop);
+
+    if (collected.size) cards = [...collected.values()];
+    cards = cards.slice(0, 300);
+    automationLog("Лента загружена. Собрано публикаций: " + cards.length + " (до 300 за проход).");
 
     const results = [];
     const seen = new Set();
@@ -340,9 +408,13 @@
 
         // Если хотя бы один счётчик уже достигает порога, публикация точно подходит.
         // Не отбрасываем её только потому, что второй счётчик Threads не отрисовал.
-        const knownInteractions = (metrics.likes ?? 0) + (metrics.comments ?? 0);
+        const interactionsKnown = metrics.likes !== null && metrics.comments !== null;
+        const knownInteractions = interactionsKnown ? metrics.likes + metrics.comments : null;
 
+        // Не отбрасываем пост, если Threads не отрисовал один из счётчиков.
+        // Порог применяется только при наличии обоих достоверных значений.
         if (Number(settings.minimumInteractions) > 0 &&
+            interactionsKnown &&
             knownInteractions < Number(settings.minimumInteractions)) {
           skipped++;
           skipReasons.interactionsUnknownOrLow++;
@@ -358,7 +430,8 @@
           url,
           matchedSeoTerm,
           likes: metrics.likes,
-          comments: metrics.comments
+          comments: metrics.comments,
+          interactionsKnown
         });
       } catch (error) {
         failed++;
