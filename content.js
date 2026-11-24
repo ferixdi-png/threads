@@ -308,7 +308,8 @@
       stopWord: 0,
       seoMismatch: 0,
       missingPostUrl: 0,
-      interactionsUnknownOrLow: 0
+      interactionsUnknownOrLow: 0,
+      interactionsUnknown: 0
     };
 
     for (const card of cards) {
@@ -410,6 +411,7 @@
         // Не отбрасываем её только потому, что второй счётчик Threads не отрисовал.
         const interactionsKnown = metrics.likes !== null && metrics.comments !== null;
         const knownInteractions = interactionsKnown ? metrics.likes + metrics.comments : null;
+        if (!interactionsKnown) skipReasons.interactionsUnknown++;
 
         // Не отбрасываем пост, если Threads не отрисовал один из счётчиков.
         // Порог применяется только при наличии обоих достоверных значений.
@@ -450,7 +452,8 @@
       ["stopWord", "стоп-слова"],
       ["seoMismatch", "нет SEO-совпадений"],
       ["missingPostUrl", "не удалось определить публикацию"],
-      ["interactionsUnknownOrLow", "мало реакций или счётчик недоступен"]
+      ["interactionsUnknownOrLow", "мало реакций"],
+      ["interactionsUnknown", "счётчики не отображаются — оставили на проверку"]
     ];
     const reasonsText = skipLabels
       .filter(([key]) => skipReasons[key] > 0)
