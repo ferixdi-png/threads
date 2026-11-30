@@ -193,7 +193,7 @@ async function initDb() {
     const testCodeHash = sha("ferixditest");
     const oldCommercialCodeHash = sha("ferixdiuse30");
 
-    // Тестовый код остаётся многоразовым для разных пользователей и бессрочным.
+    // Тестовый код остаётся многоразовым для разных пользователей, срок 24 часа.
     // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
     await client.query(
       `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
@@ -564,6 +564,10 @@ app.post("/api/activate", async (req, res) => {
         return res.status(400).json({ error: "Некорректный ключ устройства." });
       }
 
+      if (publicKey.asymmetricKeyType !== "ec" || publicKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Требуется ключ P-256." });
+      }
       const proofValid = crypto.verify(
         "sha256",
         Buffer.from(challenge.nonce, "utf8"),
