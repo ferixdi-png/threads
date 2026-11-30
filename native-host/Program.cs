@@ -138,8 +138,9 @@ static ECDsa LoadOrCreateKey()
         }
 
         var result = ECDsa.Create();
-        result.ImportSubjectPublicKeyInfo(created.ExportSubjectPublicKeyInfo(), out _);
-        return result;
+        var privateKey = created.ExportPkcs8PrivateKey();
+        try { result.ImportPkcs8PrivateKey(privateKey, out _); return result; }
+        finally { CryptographicOperations.ZeroMemory(privateKey); }
     }
     finally
     {
