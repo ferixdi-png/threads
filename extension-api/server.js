@@ -548,7 +548,7 @@ app.post("/api/activate", async (req, res) => {
         !/^[A-Za-z0-9_-]{40,180}$/.test(deviceSignature)
       ) {
         await client.query("ROLLBACK");
-        return res.status(400).json({ error: "Для коммерческой лицензии установите FERIXDI Device Host и повторите активацию." });
+        return res.status(400).json({ error: "⚠️ Для активации бессрочной лицензии установите компонент защиты.\n\nОткройте распакованную папку FERIXDI Threads и запустите:\n• Windows — INSTALL-WINDOWS.cmd\n• macOS — INSTALL-MAC.command\n\nПосле установки перезапустите Chrome и повторите активацию промокода. Повторно устанавливать расширение не требуется." });
       }
 
       let challenge;
