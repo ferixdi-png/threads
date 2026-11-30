@@ -525,7 +525,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         licensePlan: data.plan || "full",
         ...(data.plan === "test" ? { intervalMin: 180 } : {})
       });
-      return { success: true, expiresAt: data.expiresAt };
+      return { success: true, plan: data.plan, expiresAt: data.expiresAt };
     }
 
     if (message?.type === "FERIXDI_AUTOMATION_START") {
