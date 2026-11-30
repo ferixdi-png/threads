@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FERIXDI Threads",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Поиск подходящих публикаций и AI-комментарии в Threads",
   "permissions": [
     "storage",
@@ -41,5 +41,6 @@
       "run_at": "document_idle"
     }
   ],
-  "options_page": "options.html"
+  "options_page": "options.html",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqNpdt2OG+Dfb+qodz3Fp/bq37uzzz4iiyb0LDTiybDJ3xnK2L27jBdmDKgaV6NgbBXXzqFsSToUjANlz77J8NSn8CxUA5i7EtGAajXvO3xL1yO4PX4RGcsV/UUnaF14gK2PnWCHofHCFLFX2zbP2Z0SD3cUHyisUk2KZxuG/MdmOEOcvbORVWwy/EwRPSGfd2BwxTVbLpxWoa1oUd6+LGNlbsRNM/dfWJ2hDh2Lf7j/exy2Vl8MCPuSnMwscZv51ViXvkgdAzDWzoVVAJake3GkYVf+lKRz/pZDUY6FCMhsZyHnHvYU+UDlvErVLpXtEYxkFAdR7QrRjg0Es8H5BCQIDAQAB"
 }
