@@ -74,7 +74,7 @@ jobs:
               dest.parent.mkdir(parents=True,exist_ok=True)
               shutil.copy2(p,dest)
           PY
-          cp native-host/Install-FerixdiNativeHost.ps1 stage/native-host/
+          cp native-host/Install-FerixdiNativeHost.ps1 native-host/Install-Windows.cmd stage/native-host/
           cp binaries/windows/Ferixdi.DeviceHost.exe stage/native-host/
           cp native-host/macos/install.sh stage/native-host/macos/
           cp binaries/macos/Ferixdi.DeviceHost stage/native-host/macos/
