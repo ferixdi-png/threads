@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import jwt from "jsonwebtoken";
 import pg from "pg";
 import crypto from "node:crypto";
+import { installLicenseBot } from "./license-bot.js";
 
 const { Pool } = pg;
 const app = express();
@@ -487,6 +488,13 @@ app.post("/api/activate", async (req, res) => {
     }
 
     const plan = promo.rows[0].plan || "commercial";
+    if (plan === "commercial") {
+      const reserved = await client.query("SELECT assigned_user_hash FROM license_bot_pool WHERE code_hash=$1 FOR UPDATE", [sha(code)]);
+      if (reserved.rowCount && reserved.rows[0].assigned_user_hash !== telegramUserHash) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({error:"Этот промокод выдаётся через Telegram-бота и доступен только его получателю."});
+      }
+    }
     let licenseKey;
     let storedPublicKey = null;
 
@@ -1174,10 +1182,13 @@ app.post("/api/generate", auth, async (req, res) => {
   }
 });
 
+const licenseBot = installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl:PUBLIC_API_URL});
 initDb()
+  .then(() => licenseBot.init())
   .then(() => {
     app.listen(port, () => {
       console.log(`FERIXDI API listening on ${port}`);
+      licenseBot.register().catch(() => console.error("License bot webhook registration failed"));
     });
   })
   .catch(error => {
