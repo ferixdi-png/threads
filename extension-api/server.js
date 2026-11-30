@@ -197,12 +197,12 @@ async function initDb() {
     // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
     await client.query(
       `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
-       VALUES($1, NULL, TRUE, 'test', NULL)
+       VALUES($1, 24, TRUE, 'test', NULL)
        ON CONFLICT(code_hash) DO UPDATE
-       SET duration_hours = NULL, plan = 'test'`,
+       SET plan = 'test'`,
       [testCodeHash]
     );
-    await client.query("UPDATE licenses SET expires_at = NULL WHERE promo_code_hash = $1", [testCodeHash]);
+    // Existing test expiration dates are preserved.
 
     // Старый коммерческий код и все выданные по нему лицензии отзываются.
     // Повторный запуск не включает его обратно.
@@ -211,7 +211,7 @@ async function initDb() {
       [oldCommercialCodeHash]
     );
     await client.query(
-      "UPDATE licenses SET revoked = TRUE, revoked_at = COALESCE(revoked_at, NOW()) WHERE promo_code_hash = $1",
+      "DELETE FROM licenses WHERE promo_code_hash = $1",
       [oldCommercialCodeHash]
     );
 
@@ -229,7 +229,7 @@ const auth = async (req, res, next) => {
     const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
-      `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, p.plan
+      `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, p.plan, p.enabled
        FROM licenses l
        JOIN promo_codes p ON p.code_hash = l.promo_code_hash
        WHERE l.installation_hash = $1`,
@@ -239,6 +239,7 @@ const auth = async (req, res, next) => {
 
     if (
       !license ||
+      !license.enabled ||
       license.revoked ||
       license.revoked_at ||
       (license.expires_at && new Date(license.expires_at) <= new Date())
@@ -295,6 +296,7 @@ const auth = async (req, res, next) => {
       }
     }
 
+    req.licenseExpiresAt = license.expires_at;
     req.installationHash = claims.sub;
     req.plan = plan === "test" ? "test" : "full";
     return next();
@@ -351,7 +353,7 @@ app.get("/api/license/status", auth, async (req, res) => {
 
     return res.json({
       plan: "test",
-      expiresAt: null,
+      expiresAt: req.licenseExpiresAt,
       dailyLimit: 20,
       used,
       remaining: Math.max(0, 20 - used),
@@ -476,7 +478,7 @@ app.post("/api/activate", async (req, res) => {
     const telegramUserHash = ticketResult.rows[0].telegram_user_hash;
 
     const promo = await client.query(
-      "SELECT plan, enabled, revoked_at FROM promo_codes WHERE code_hash=$1 FOR SHARE",
+      "SELECT plan, enabled, revoked_at, duration_hours FROM promo_codes WHERE code_hash=$1 FOR UPDATE",
       [sha(code)]
     );
     if (!promo.rowCount || !promo.rows[0].enabled || promo.rows[0].revoked_at) {
@@ -506,10 +508,10 @@ app.post("/api/activate", async (req, res) => {
           await client.query("ROLLBACK");
           return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
         }
-        if (row.promo_code_hash === sha(code) && row.telegram_user_hash === telegramUserHash) {
+        if (row.promo_code_hash === sha(code) && (!row.telegram_user_hash || row.telegram_user_hash === telegramUserHash) && row.expires_at && new Date(row.expires_at) > new Date()) {
           await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
           await client.query("COMMIT");
-          return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: null, plan: "test" });
+          return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: row.expires_at, plan: "test" });
         }
         await client.query("ROLLBACK");
         return res.status(409).json({ error: "Для этой установки уже активирован другой доступ." });
@@ -624,26 +626,27 @@ app.post("/api/activate", async (req, res) => {
       }
     }
 
+    const expiresAt = plan === "test" ? new Date(Date.now() + Number(promo.rows[0].duration_hours) * 3600000) : null;
     await client.query(
       `INSERT INTO licenses(
         installation_hash,promo_code_hash,activated_at,expires_at,revoked,device_public_key,telegram_user_hash
-      ) VALUES($1,$2,NOW(),NULL,FALSE,$3,$4)
+      ) VALUES($1,$2,NOW(),$5,FALSE,$3,$4)
        ON CONFLICT(installation_hash) DO UPDATE
        SET promo_code_hash=EXCLUDED.promo_code_hash,
            activated_at=EXCLUDED.activated_at,
-           expires_at=NULL,
+           expires_at=EXCLUDED.expires_at,
            revoked=FALSE,
            device_public_key=EXCLUDED.device_public_key,
            telegram_user_hash=EXCLUDED.telegram_user_hash,
            revoked_at=NULL`,
-      [licenseKey, sha(code), storedPublicKey, telegramUserHash]
+      [licenseKey, sha(code), storedPublicKey, telegramUserHash, expiresAt]
     );
     await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
     await client.query("COMMIT");
 
     return res.json({
       token: jwt.sign({ sub: licenseKey }, JWT_SECRET),
-      expiresAt: null,
+      expiresAt,
       plan: plan === "test" ? "test" : "full"
     });
   } catch (error) {
@@ -673,7 +676,7 @@ app.post("/api/license/refresh", async (req, res) => {
         (license.expires_at && new Date(license.expires_at) <= new Date())) {
       return res.status(403).json({ error: "Тестовая лицензия недоступна." });
     }
-    return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: null, plan: "test" });
+    return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: license.expires_at, plan: "test" });
   } catch (error) {
     console.error("test license refresh error", error);
     return res.status(500).json({ error: "Не удалось восстановить тестовый доступ." });
