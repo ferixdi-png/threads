@@ -1,10 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ID="${1:-}"
-if [[ -z "$ID" ]]; then
-  read -r -p "Chrome extension ID (chrome://extensions): " ID
-fi
+ID="${1:-dkadfnhghldopjlkdlgoippbibhnfmog}"
 if [[ ! "$ID" =~ ^[a-p]{32}$ ]]; then
   echo "Invalid Chrome extension ID" >&2
   exit 1
@@ -14,6 +11,7 @@ MANIFEST="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
 mkdir -p "$DEST" "$MANIFEST"
 install -m 755 "$HERE/Ferixdi.DeviceHost" "$DEST/Ferixdi.DeviceHost"
 TMP="$(mktemp)"
+rm -f "$TMP"
 trap 'rm -f "$TMP"' EXIT
 /usr/bin/plutil -create xml1 "$TMP"
 /usr/bin/plutil -insert name -string com.ferixdi.device "$TMP"
