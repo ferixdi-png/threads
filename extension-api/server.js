@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import pg from "pg";
 import crypto from "node:crypto";
 import { installLicenseBot } from "./license-bot.js";
+import { installTelegramAI } from "./telegram-ai.js";
 
 const { Pool } = pg;
 const app = express();
@@ -1186,12 +1187,14 @@ app.post("/api/generate", auth, async (req, res) => {
 });
 
 const licenseBot = installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl:PUBLIC_API_URL});
+const telegramAI = installTelegramAI({app,pool,publicUrl:PUBLIC_API_URL});
 initDb()
   .then(() => licenseBot.init())
   .then(() => {
     app.listen(port, () => {
       console.log(`FERIXDI API listening on ${port}`);
       licenseBot.register().catch(() => console.error("License bot webhook registration failed"));
+      telegramAI.init().then(() => telegramAI.register()).catch(() => console.error("Telegram AI initialization failed"));
     });
   })
   .catch(error => {
