@@ -21,6 +21,13 @@ jobs:
           node --check extension-api/license-bot.js
           node --check background.js
           node --check popup.js
+      - name: Validate Windows PowerShell installer syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'native-host/Install-FerixdiNativeHost.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
       - run: dotnet publish native-host/Ferixdi.DeviceHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o native-host/publish
       - uses: actions/upload-artifact@v4
         with:
