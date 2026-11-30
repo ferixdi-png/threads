@@ -1,60 +1,89 @@
-name: Build FERIXDI Threads device host
-
+name: Build FERIXDI Threads universal package
 on:
   push:
-    branches:
-      - feature/device-bound-licensing-20261123
+    branches: [feature/threads-extension-api-20261108, feature/device-bound-licensing-20261123]
+    paths: ['native-host/**', '.github/workflows/build-device-host.yml', '*.js', '*.html', '*.css', 'manifest.json']
   pull_request:
-    branches:
-      - feature/threads-extension-api-20261108
+    branches: [feature/threads-extension-api-20261108]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-
-      - name: Validate JavaScript syntax
-        shell: pwsh
-        run: |
+      - run: |
           node --check extension-api/server.js
+          node --check extension-api/license-bot.js
           node --check background.js
           node --check popup.js
-
-      - name: Publish self-contained native host
-        run: dotnet publish native-host/Ferixdi.DeviceHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o native-host/publish
-
-      - name: Package extension and installer
-        shell: pwsh
-        run: |
-          $stage = Join-Path $env:RUNNER_TEMP "ferixdi-release"
-          New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          $tracked = git ls-files
-          foreach ($file in $tracked) {
-            if ($file -match '^(extension-api/|native-host/|\.github/)' ) { continue }
-            $source = Join-Path $env:GITHUB_WORKSPACE $file
-            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
-            $target = Join-Path $stage $file
-            New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
-            Copy-Item -LiteralPath $source -Destination $target -Force
-          }
-          $hostDir = Join-Path $stage "native-host"
-          New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
-          Copy-Item native-host/Install-FerixdiNativeHost.ps1 $hostDir
-          Copy-Item native-host/publish/Ferixdi.DeviceHost.exe $hostDir
-          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath (Join-Path $env:RUNNER_TEMP "FERIXDI-Threads-Windows.zip") -Force
-
+      - run: dotnet publish native-host/Ferixdi.DeviceHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o native-host/publish
       - uses: actions/upload-artifact@v4
         with:
-          name: FERIXDI-Threads-Windows
-          path: ${{ runner.temp }}/FERIXDI-Threads-Windows.zip
+          name: windows-host
+          path: native-host/publish/Ferixdi.DeviceHost.exe
+          if-no-files-found: error
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile universal macOS binary
+        run: |
+          mkdir -p dist
+          SDK="$(xcrun --sdk macosx --show-sdk-path)"
+          xcrun swiftc -O -sdk "$SDK" -target arm64-apple-macos11.0 native-host/macos/DeviceHost.swift -o dist/arm64
+          xcrun swiftc -O -sdk "$SDK" -target x86_64-apple-macos11.0 native-host/macos/DeviceHost.swift -o dist/x86_64
+          lipo -create dist/arm64 dist/x86_64 -output dist/Ferixdi.DeviceHost
+          codesign --force --sign - dist/Ferixdi.DeviceHost
+          codesign --verify dist/Ferixdi.DeviceHost
+          bash -n native-host/macos/install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-host
+          path: dist/Ferixdi.DeviceHost
+          if-no-files-found: error
+  package:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-host
+          path: binaries/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-host
+          path: binaries/macos
+      - name: Package one Chrome extension with both installers
+        run: |
+          mkdir -p stage/native-host/macos
+          python3 - <<'PY'
+          import subprocess, pathlib, shutil
+          for name in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
+              p=pathlib.Path(name)
+              if not name or not p.is_file(): continue
+              if p.parts[0] in ('.github','native-host','extension-api'): continue
+              if p.name.startswith('.') or p.suffix.lower() not in ('.js','.html','.css','.json','.png','.jpg','.jpeg','.svg','.webp','.ico','.woff','.woff2','.ttf','.md','.txt'): continue
+              if p.name in ('package.json','package-lock.json'): continue
+              dest=pathlib.Path('stage')/p
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(p,dest)
+          PY
+          cp native-host/Install-FerixdiNativeHost.ps1 stage/native-host/
+          cp binaries/windows/Ferixdi.DeviceHost.exe stage/native-host/
+          cp native-host/macos/install.sh stage/native-host/macos/
+          cp binaries/macos/Ferixdi.DeviceHost stage/native-host/macos/
+          chmod +x stage/native-host/macos/{install.sh,Ferixdi.DeviceHost}
+          test -f stage/manifest.json
+          (cd stage && zip -qr ../FERIXDI-Threads.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FERIXDI-Threads
+          path: FERIXDI-Threads.zip
           if-no-files-found: error
           retention-days: 14
