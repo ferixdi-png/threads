@@ -101,7 +101,10 @@ app.use((req, res, next) => {
     }
   })(req, res, next);
 });
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({
+  limit: "256kb",
+  verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); }
+}));
 app.use("/api/", rateLimit({
   windowMs: 60_000,
   limit: 30,
@@ -112,63 +115,112 @@ app.use("/api/", rateLimit({
 const sha = value =>
   crypto.createHash("sha256").update(String(value)).digest("hex");
 
-const promoConfig = JSON.parse(
-  process.env.PROMO_CODES_JSON ||
-  JSON.stringify({ ferixditest: 1, ferixdiuse30: 30 })
-);
+const LICENSE_ADMIN_KEY = process.env.LICENSE_ADMIN_KEY || "";
 
 async function initDb() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS promo_codes (
-    code_hash TEXT PRIMARY KEY,
-    duration_hours INTEGER NOT NULL CHECK(duration_hours > 0),
-    enabled BOOLEAN NOT NULL DEFAULT TRUE
-  )`);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('ferixdi-license-schema-v1'))");
+    await client.query(`CREATE TABLE IF NOT EXISTS promo_codes (
+      code_hash TEXT PRIMARY KEY,
+      duration_hours INTEGER,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      plan TEXT NOT NULL DEFAULT 'commercial',
+      revoked_at TIMESTAMPTZ
+    )`);
+    await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'commercial'");
+    await client.query("ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
+    await client.query("ALTER TABLE promo_codes DROP CONSTRAINT IF EXISTS promo_codes_duration_hours_check");
+    await client.query("ALTER TABLE promo_codes ALTER COLUMN duration_hours DROP NOT NULL");
+    await client.query("ALTER TABLE promo_codes ADD CONSTRAINT promo_codes_duration_hours_check CHECK (duration_hours IS NULL OR duration_hours > 0)");
 
-  await pool.query(`CREATE TABLE IF NOT EXISTS licenses (
-    installation_hash TEXT PRIMARY KEY,
-    promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
-    activated_at TIMESTAMPTZ NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-    revoked BOOLEAN NOT NULL DEFAULT FALSE
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS licenses (
+      installation_hash TEXT PRIMARY KEY,
+      promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
+      activated_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ,
+      revoked BOOLEAN NOT NULL DEFAULT FALSE,
+      device_public_key TEXT,
+      telegram_user_hash TEXT,
+      revoked_at TIMESTAMPTZ
+    )`);
+    await client.query("ALTER TABLE licenses ALTER COLUMN expires_at DROP NOT NULL");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS device_public_key TEXT");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS telegram_user_hash TEXT");
+    await client.query("ALTER TABLE licenses ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ");
 
-  await pool.query(`CREATE TABLE IF NOT EXISTS daily_usage (
-    installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE,
-    usage_date DATE NOT NULL,
-    replies_count INTEGER NOT NULL DEFAULT 0 CHECK (replies_count >= 0),
-    last_reply_at TIMESTAMPTZ
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS daily_usage (
+      installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE,
+      usage_date DATE NOT NULL,
+      replies_count INTEGER NOT NULL DEFAULT 0 CHECK (replies_count >= 0),
+      last_reply_at TIMESTAMPTZ
+    )`);
 
-  await pool.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
-    state_hash TEXT PRIMARY KEY,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    telegram_user_hash TEXT,
-    ticket TEXT UNIQUE,
-    ticket_expires_at TIMESTAMPTZ,
-    consumed_at TIMESTAMPTZ
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
+      state_hash TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      telegram_user_hash TEXT,
+      ticket TEXT UNIQUE,
+      ticket_expires_at TIMESTAMPTZ,
+      consumed_at TIMESTAMPTZ
+    )`);
 
-  await pool.query(`CREATE TABLE IF NOT EXISTS promo_redemptions (
-    promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
-    telegram_user_hash TEXT NOT NULL,
-    redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (promo_code_hash, telegram_user_hash)
-  )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS promo_redemptions (
+      promo_code_hash TEXT NOT NULL REFERENCES promo_codes(code_hash),
+      telegram_user_hash TEXT NOT NULL,
+      redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (promo_code_hash, telegram_user_hash)
+    )`);
 
-  await pool.query("CREATE INDEX IF NOT EXISTS telegram_auth_sessions_expiry_idx ON telegram_auth_sessions(expires_at)");
+    await client.query(`CREATE TABLE IF NOT EXISTS commercial_redemptions (
+      promo_code_hash TEXT PRIMARY KEY REFERENCES promo_codes(code_hash),
+      device_hash TEXT NOT NULL,
+      activated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
 
-  for (const [code, duration] of Object.entries(promoConfig)) {
-    const hours = Number(duration) * 24;
-    if (Number.isInteger(hours) && hours > 0) {
-      await pool.query(
-        `INSERT INTO promo_codes(code_hash, duration_hours)
-         VALUES($1, $2)
-         ON CONFLICT(code_hash) DO UPDATE
-         SET duration_hours = EXCLUDED.duration_hours, enabled = TRUE`,
-        [sha(code.toLowerCase()), hours]
-      );
-    }
+    await client.query(`CREATE TABLE IF NOT EXISTS device_request_nonces (
+      device_hash TEXT NOT NULL,
+      nonce TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (device_hash, nonce)
+    )`);
+
+    await client.query("CREATE INDEX IF NOT EXISTS telegram_auth_sessions_expiry_idx ON telegram_auth_sessions(expires_at)");
+    await client.query("CREATE INDEX IF NOT EXISTS device_request_nonces_expiry_idx ON device_request_nonces(expires_at)");
+
+    const testCodeHash = sha("ferixditest");
+    const oldCommercialCodeHash = sha("ferixdiuse30");
+
+    // Тестовый код остаётся многоразовым для разных пользователей, срок 24 часа.
+    // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
+    await client.query(
+      `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
+       VALUES($1, 24, TRUE, 'test', NULL)
+       ON CONFLICT(code_hash) DO UPDATE
+       SET plan = 'test'`,
+      [testCodeHash]
+    );
+    // Existing test expiration dates are preserved.
+
+    // Старый коммерческий код и все выданные по нему лицензии отзываются.
+    // Повторный запуск не включает его обратно.
+    await client.query(
+      "UPDATE promo_codes SET enabled = FALSE, revoked_at = COALESCE(revoked_at, NOW()) WHERE code_hash = $1",
+      [oldCommercialCodeHash]
+    );
+    await client.query(
+      "DELETE FROM licenses WHERE promo_code_hash = $1",
+      [oldCommercialCodeHash]
+    );
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
@@ -177,7 +229,7 @@ const auth = async (req, res, next) => {
     const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
-      `SELECT l.expires_at, l.revoked, p.duration_hours
+      `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, p.plan, p.enabled
        FROM licenses l
        JOIN promo_codes p ON p.code_hash = l.promo_code_hash
        WHERE l.installation_hash = $1`,
@@ -187,14 +239,66 @@ const auth = async (req, res, next) => {
 
     if (
       !license ||
+      !license.enabled ||
       license.revoked ||
-      new Date(license.expires_at) <= new Date()
+      license.revoked_at ||
+      (license.expires_at && new Date(license.expires_at) <= new Date())
     ) {
       return res.status(403).json({ error: "Лицензия истекла или отключена" });
     }
 
+    const plan = license.plan || "commercial";
+    if (plan !== "test") {
+      const timestamp = String(req.get("X-Ferixdi-Device-Timestamp") || "");
+      const nonce = String(req.get("X-Ferixdi-Device-Nonce") || "");
+      const signature = String(req.get("X-Ferixdi-Device-Signature") || "");
+      const timestampNumber = Number(timestamp);
+
+      if (
+        !license.device_public_key ||
+        !/^\d{13}$/.test(timestamp) ||
+        !/^[A-Za-z0-9_-]{24,80}$/.test(nonce) ||
+        !/^[A-Za-z0-9_-]{40,180}$/.test(signature) ||
+        !Number.isFinite(timestampNumber) ||
+        Math.abs(Date.now() - timestampNumber) > 120000
+      ) {
+        return res.status(403).json({ error: "Требуется проверка устройства. Проверьте установку FERIXDI Device Host." });
+      }
+
+      const bodyHash = crypto.createHash("sha256").update(req.rawBody || Buffer.alloc(0)).digest("hex");
+      const payload = [req.method.toUpperCase(), req.originalUrl, bodyHash, timestamp, nonce].join("\n");
+      const publicKey = crypto.createPublicKey({
+        key: Buffer.from(license.device_public_key, "base64"),
+        format: "der",
+        type: "spki"
+      });
+      const validSignature = crypto.verify(
+        "sha256",
+        Buffer.from(payload, "utf8"),
+        publicKey,
+        Buffer.from(signature, "base64url")
+      );
+
+      if (!validSignature) {
+        return res.status(403).json({ error: "Проверка устройства не пройдена." });
+      }
+
+      await pool.query("DELETE FROM device_request_nonces WHERE expires_at < NOW()");
+      const nonceInsert = await pool.query(
+        `INSERT INTO device_request_nonces(device_hash, nonce, expires_at)
+         VALUES($1, $2, NOW() + INTERVAL '10 minutes')
+         ON CONFLICT DO NOTHING
+         RETURNING nonce`,
+        [claims.sub, nonce]
+      );
+      if (!nonceInsert.rowCount) {
+        return res.status(403).json({ error: "Повторный запрос устройства отклонён." });
+      }
+    }
+
+    req.licenseExpiresAt = license.expires_at;
     req.installationHash = claims.sub;
-    req.plan = Number(license.duration_hours) <= 24 ? "test" : "full";
+    req.plan = plan === "test" ? "test" : "full";
     return next();
   } catch {
     return res.status(401).json({ error: "Требуется действующая лицензия" });
@@ -225,6 +329,7 @@ app.get("/api/license/status", auth, async (req, res) => {
     if (req.plan !== "test") {
       return res.json({
         plan: "full",
+        expiresAt: null,
         dailyLimit: null,
         used: null,
         remaining: null,
@@ -248,6 +353,7 @@ app.get("/api/license/status", auth, async (req, res) => {
 
     return res.json({
       plan: "test",
+      expiresAt: req.licenseExpiresAt,
       dailyLimit: 20,
       used,
       remaining: Math.max(0, 20 - used),
@@ -336,100 +442,350 @@ app.get("/api/telegram/status", async (req, res) => {
 });
 
 
+app.post("/api/device/challenge", (_req, res) => {
+  const nonce = crypto.randomBytes(32).toString("base64url");
+  const challengeToken = jwt.sign(
+    { purpose: "device-activation", nonce },
+    JWT_SECRET,
+    { expiresIn: "2m" }
+  );
+  return res.json({ nonce, challengeToken });
+});
+
 app.post("/api/activate", async (req, res) => {
   const code = String(req.body?.code || "").trim().toLowerCase();
   const installationId = String(req.body?.installationId || "").trim();
   const ticket = String(req.body?.telegramTicket || "").trim();
-  if (!/^[a-z0-9_-]{4,80}$/.test(code) || !/^[0-9a-f-]{20,80}$/i.test(installationId) || !/^[a-f0-9]{64}$/.test(ticket)) {
+  const devicePublicKey = String(req.body?.devicePublicKey || "").trim();
+  const challengeToken = String(req.body?.challengeToken || "").trim();
+  const deviceSignature = String(req.body?.deviceSignature || "").trim();
+
+  if (!/^[a-z0-9_-]{4,80}$/.test(code) || !/^[a-f0-9]{64}$/.test(ticket)) {
     return res.status(400).json({ error: "Подтвердите Telegram и проверьте промокод" });
   }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const ticketResult = await client.query("SELECT state_hash,telegram_user_hash FROM telegram_auth_sessions WHERE ticket=$1 AND ticket_expires_at>NOW() AND consumed_at IS NULL FOR UPDATE", [ticket]);
+    const ticketResult = await client.query(
+      "SELECT telegram_user_hash FROM telegram_auth_sessions WHERE ticket=$1 AND ticket_expires_at>NOW() AND consumed_at IS NULL FOR UPDATE",
+      [ticket]
+    );
     if (!ticketResult.rowCount) {
       await client.query("ROLLBACK");
       return res.status(401).json({ error: "Подтверждение Telegram истекло. Войдите через Telegram ещё раз." });
     }
     const telegramUserHash = ticketResult.rows[0].telegram_user_hash;
-    const installationHash = sha(installationId);
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [installationHash]);
-    const existing = await client.query(
-      `SELECT l.expires_at, l.revoked, p.duration_hours
-       FROM licenses l
-       JOIN promo_codes p ON p.code_hash = l.promo_code_hash
-       WHERE l.installation_hash=$1 FOR UPDATE OF l`,
-      [installationHash]
+
+    const promo = await client.query(
+      "SELECT plan, enabled, revoked_at, duration_hours FROM promo_codes WHERE code_hash=$1 FOR UPDATE",
+      [sha(code)]
     );
-    if (existing.rowCount && existing.rows[0].revoked) {
-      await client.query("ROLLBACK");
-      return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
-    }
-    const promo = await client.query("SELECT duration_hours FROM promo_codes WHERE code_hash=$1 AND enabled=TRUE FOR SHARE", [sha(code)]);
-    if (!promo.rowCount) {
+    if (!promo.rowCount || !promo.rows[0].enabled || promo.rows[0].revoked_at) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Промокод не найден или отключён" });
     }
-    if (Number(promo.rows[0].duration_hours) <= 24) {
+
+    const plan = promo.rows[0].plan || "commercial";
+    let licenseKey;
+    let storedPublicKey = null;
+
+    if (plan === "test") {
+      if (!/^[0-9a-f-]{20,80}$/i.test(installationId)) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Не удалось определить установку расширения." });
+      }
+      licenseKey = sha(installationId);
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [licenseKey]);
+
+      const existing = await client.query(
+        "SELECT promo_code_hash, expires_at, revoked, revoked_at, telegram_user_hash FROM licenses WHERE installation_hash=$1 FOR UPDATE",
+        [licenseKey]
+      );
+      if (existing.rowCount) {
+        const row = existing.rows[0];
+        if (row.revoked || row.revoked_at) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ error: "Доступ для этой установки отключён. Обратитесь в поддержку." });
+        }
+        if (row.promo_code_hash === sha(code) && (!row.telegram_user_hash || row.telegram_user_hash === telegramUserHash) && row.expires_at && new Date(row.expires_at) > new Date()) {
+          await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
+          await client.query("COMMIT");
+          return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: row.expires_at, plan: "test" });
+        }
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Для этой установки уже активирован другой доступ." });
+      }
+
       const priorRedemption = await client.query(
         "SELECT 1 FROM promo_redemptions WHERE promo_code_hash=$1 AND telegram_user_hash=$2",
         [sha(code), telegramUserHash]
       );
       if (priorRedemption.rowCount) {
         await client.query("ROLLBACK");
-        return res.status(409).json({ error: "Этот суточный промокод уже использован вашим Telegram-аккаунтом." });
+        return res.status(409).json({ error: "Этот тестовый промокод уже использован вашим Telegram-аккаунтом." });
       }
-    }
-    if (existing.rowCount && new Date(existing.rows[0].expires_at) > new Date()) {
-      const row = existing.rows[0];
-      const currentPlan = Number(row.duration_hours) <= 24 ? "test" : "full";
-      const requestedPlan = Number(promo.rows[0].duration_hours) <= 24 ? "test" : "full";
 
-      // Не позволяем повторно активировать тест поверх действующего доступа.
-      // Но действующий тест можно повысить до полного доступа промокодом на 30 дней.
-      if (currentPlan === "full" || requestedPlan === "test") {
-        await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
-        await client.query("COMMIT");
-        const remainingSeconds = Math.max(60, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
-        return res.json({
-          token: jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: remainingSeconds }),
-          expiresAt: row.expires_at,
-          plan: currentPlan
-        });
-      }
-    }
-    if (Number(promo.rows[0].duration_hours) <= 24) {
-      const redeemed = await client.query("INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING promo_code_hash", [sha(code), telegramUserHash]);
-      if (!redeemed.rowCount) {
-        await client.query("ROLLBACK");
-        return res.status(409).json({ error: "Этот суточный промокод уже использован вашим Telegram-аккаунтом." });
-      }
-    }
-    const activatedAt = new Date();
-    const expiresAt = new Date(activatedAt.getTime() + Number(promo.rows[0].duration_hours) * 3600000);
-    if (existing.rowCount) {
       await client.query(
-        "UPDATE licenses SET promo_code_hash=$2,activated_at=$3,expires_at=$4,revoked=FALSE WHERE installation_hash=$1",
-        [installationHash, sha(code), activatedAt, expiresAt]
+        "INSERT INTO promo_redemptions(promo_code_hash,telegram_user_hash) VALUES($1,$2)",
+        [sha(code), telegramUserHash]
       );
     } else {
-      await client.query(
-        "INSERT INTO licenses(installation_hash,promo_code_hash,activated_at,expires_at) VALUES($1,$2,$3,$4)",
-        [installationHash, sha(code), activatedAt, expiresAt]
+      if (
+        !/^[A-Za-z0-9+/]{80,200}={0,2}$/.test(devicePublicKey) ||
+        !challengeToken ||
+        !/^[A-Za-z0-9_-]{40,180}$/.test(deviceSignature)
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Для коммерческой лицензии установите FERIXDI Device Host и повторите активацию." });
+      }
+
+      let challenge;
+      try {
+        challenge = jwt.verify(challengeToken, JWT_SECRET);
+      } catch {
+        await client.query("ROLLBACK");
+        return res.status(401).json({ error: "Проверка устройства истекла. Повторите активацию." });
+      }
+      if (challenge.purpose !== "device-activation" || typeof challenge.nonce !== "string") {
+        await client.query("ROLLBACK");
+        return res.status(401).json({ error: "Некорректная проверка устройства." });
+      }
+
+      let publicKey;
+      try {
+        publicKey = crypto.createPublicKey({
+          key: Buffer.from(devicePublicKey, "base64"),
+          format: "der",
+          type: "spki"
+        });
+      } catch {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Некорректный ключ устройства." });
+      }
+
+      if (publicKey.asymmetricKeyType !== "ec" || publicKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Требуется ключ P-256." });
+      }
+      const proofValid = crypto.verify(
+        "sha256",
+        Buffer.from(challenge.nonce, "utf8"),
+        publicKey,
+        Buffer.from(deviceSignature, "base64url")
       );
+      if (!proofValid) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "Не удалось подтвердить владение ключом устройства." });
+      }
+
+      licenseKey = sha(devicePublicKey);
+      storedPublicKey = devicePublicKey;
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [licenseKey]);
+
+      const redemption = await client.query(
+        "SELECT device_hash FROM commercial_redemptions WHERE promo_code_hash=$1 FOR UPDATE",
+        [sha(code)]
+      );
+      if (redemption.rowCount && redemption.rows[0].device_hash !== licenseKey) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Этот коммерческий промокод уже привязан к другому компьютеру." });
+      }
+
+      const existing = await client.query(
+        "SELECT promo_code_hash, revoked, revoked_at, telegram_user_hash FROM licenses WHERE installation_hash=$1 FOR UPDATE",
+        [licenseKey]
+      );
+      if (existing.rowCount) {
+        const row = existing.rows[0];
+        if (row.promo_code_hash === sha(code)) {
+          if (row.revoked || row.revoked_at) {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ error: "Эта лицензия отозвана и не может быть активирована повторно." });
+          }
+          await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
+          await client.query("COMMIT");
+          return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: null, plan: "full" });
+        }
+        if (!row.revoked && !row.revoked_at) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "На этом компьютере уже активирована коммерческая лицензия." });
+        }
+
+        // Отозванную лицензию можно заменить новым промокодом, но прежний код остаётся отозванным.
+        await client.query(
+          `UPDATE licenses
+           SET promo_code_hash=$2, activated_at=NOW(), expires_at=NULL,
+               revoked=FALSE, device_public_key=$3, telegram_user_hash=$4, revoked_at=NULL
+           WHERE installation_hash=$1`,
+          [licenseKey, sha(code), storedPublicKey, telegramUserHash]
+        );
+      }
+
+      if (!redemption.rowCount) {
+        await client.query(
+          "INSERT INTO commercial_redemptions(promo_code_hash,device_hash) VALUES($1,$2)",
+          [sha(code), licenseKey]
+        );
+      }
     }
+
+    const expiresAt = plan === "test" ? new Date(Date.now() + Number(promo.rows[0].duration_hours) * 3600000) : null;
+    await client.query(
+      `INSERT INTO licenses(
+        installation_hash,promo_code_hash,activated_at,expires_at,revoked,device_public_key,telegram_user_hash
+      ) VALUES($1,$2,NOW(),$5,FALSE,$3,$4)
+       ON CONFLICT(installation_hash) DO UPDATE
+       SET promo_code_hash=EXCLUDED.promo_code_hash,
+           activated_at=EXCLUDED.activated_at,
+           expires_at=EXCLUDED.expires_at,
+           revoked=FALSE,
+           device_public_key=EXCLUDED.device_public_key,
+           telegram_user_hash=EXCLUDED.telegram_user_hash,
+           revoked_at=NULL`,
+      [licenseKey, sha(code), storedPublicKey, telegramUserHash, expiresAt]
+    );
     await client.query("UPDATE telegram_auth_sessions SET consumed_at=NOW() WHERE ticket=$1", [ticket]);
     await client.query("COMMIT");
-    const token = jwt.sign({ sub: installationHash }, JWT_SECRET, { expiresIn: Math.max(60, Math.floor((expiresAt - activatedAt) / 1000)) });
+
     return res.json({
-      token,
-      expiresAt: expiresAt.toISOString(),
-      plan: Number(promo.rows[0].duration_hours) <= 24 ? "test" : "full"
+      token: jwt.sign({ sub: licenseKey }, JWT_SECRET),
+      expiresAt,
+      plan: plan === "test" ? "test" : "full"
     });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("activation error", error);
     return res.status(500).json({ error: "Не удалось активировать лицензию" });
+  } finally {
+    client.release();
+  }
+});
+
+app.post("/api/license/refresh", async (req, res) => {
+  const installationId = String(req.body?.installationId || "").trim();
+  if (!/^[0-9a-f-]{20,80}$/i.test(installationId)) {
+    return res.status(400).json({ error: "Некорректный идентификатор тестовой установки." });
+  }
+  try {
+    const licenseKey = sha(installationId);
+    const result = await pool.query(
+      `SELECT l.revoked,l.revoked_at,l.expires_at,p.plan
+       FROM licenses l JOIN promo_codes p ON p.code_hash=l.promo_code_hash
+       WHERE l.installation_hash=$1`,
+      [licenseKey]
+    );
+    const license = result.rows[0];
+    if (!license || license.revoked || license.revoked_at || license.plan !== "test" ||
+        (license.expires_at && new Date(license.expires_at) <= new Date())) {
+      return res.status(403).json({ error: "Тестовая лицензия недоступна." });
+    }
+    return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: license.expires_at, plan: "test" });
+  } catch (error) {
+    console.error("test license refresh error", error);
+    return res.status(500).json({ error: "Не удалось восстановить тестовый доступ." });
+  }
+});
+
+function requireLicenseAdmin(req, res, next) {
+  if (!LICENSE_ADMIN_KEY) return res.status(503).json({ error: "Администрирование лицензий ещё не настроено." });
+  const supplied = String(req.get("X-Ferixdi-Admin-Key") || "");
+  const expected = Buffer.from(LICENSE_ADMIN_KEY);
+  const actual = Buffer.from(supplied);
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+    return res.status(401).json({ error: "Недостаточно прав." });
+  }
+  return next();
+}
+
+app.post("/api/admin/promo-codes/generate", requireLicenseAdmin, async (req, res) => {
+  const count = Number(req.body?.count ?? 50);
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    return res.status(400).json({ error: "Количество кодов должно быть от 1 до 100." });
+  }
+  const client = await pool.connect();
+  const codes = [];
+  try {
+    await client.query("BEGIN");
+    while (codes.length < count) {
+      const code = crypto.randomBytes(32).toString("hex");
+      const inserted = await client.query(
+        "INSERT INTO promo_codes(code_hash,duration_hours,enabled,plan) VALUES($1,NULL,TRUE,'commercial') ON CONFLICT DO NOTHING RETURNING code_hash",
+        [sha(code)]
+      );
+      if (inserted.rowCount) codes.push(code);
+    }
+    await client.query("COMMIT");
+    return res.json({ count: codes.length, plan: "full", expiresAt: null, codes });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("promo code generation error", error);
+    return res.status(500).json({ error: "Не удалось создать промокоды." });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/admin/licenses", requireLicenseAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT l.installation_hash AS "licenseKey", p.plan,
+              l.activated_at AS "activatedAt", l.expires_at AS "expiresAt",
+              l.revoked, l.revoked_at AS "revokedAt",
+              l.telegram_user_hash AS "telegramUserHash"
+       FROM licenses l JOIN promo_codes p ON p.code_hash=l.promo_code_hash
+       ORDER BY l.activated_at DESC LIMIT 500`
+    );
+    return res.json({ licenses: result.rows });
+  } catch (error) {
+    console.error("license admin list error", error);
+    return res.status(500).json({ error: "Не удалось получить список лицензий." });
+  }
+});
+
+app.post("/api/admin/licenses/revoke", requireLicenseAdmin, async (req, res) => {
+  const licenseKey = String(req.body?.licenseKey || "").trim();
+  if (!/^[a-f0-9]{64}$/.test(licenseKey)) {
+    return res.status(400).json({ error: "Некорректный идентификатор лицензии." });
+  }
+  try {
+    const result = await pool.query(
+      "UPDATE licenses SET revoked=TRUE, revoked_at=COALESCE(revoked_at,NOW()) WHERE installation_hash=$1 RETURNING installation_hash",
+      [licenseKey]
+    );
+    return res.json({ success: true, revoked: result.rowCount === 1 });
+  } catch (error) {
+    console.error("license revoke error", error);
+    return res.status(500).json({ error: "Не удалось отозвать лицензию." });
+  }
+});
+
+app.post("/api/admin/promo-codes/revoke", requireLicenseAdmin, async (req, res) => {
+  const code = String(req.body?.code || "").trim().toLowerCase();
+  if (!/^[a-z0-9_-]{4,80}$/.test(code)) {
+    return res.status(400).json({ error: "Некорректный промокод." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const promo = await client.query(
+      "UPDATE promo_codes SET enabled=FALSE, revoked_at=COALESCE(revoked_at,NOW()) WHERE code_hash=$1 RETURNING code_hash",
+      [sha(code)]
+    );
+    if (!promo.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Промокод не найден." });
+    }
+    const licenses = await client.query(
+      "UPDATE licenses SET revoked=TRUE, revoked_at=COALESCE(revoked_at,NOW()) WHERE promo_code_hash=$1 RETURNING installation_hash",
+      [sha(code)]
+    );
+    await client.query("COMMIT");
+    return res.json({ success: true, revokedLicenses: licenses.rowCount });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("promo revoke error", error);
+    return res.status(500).json({ error: "Не удалось отозвать промокод." });
   } finally {
     client.release();
   }
@@ -577,7 +933,7 @@ app.post("/api/generate", auth, async (req, res) => {
     "Профессиональные термины: " + (customerSettings.useProfessionalTerms ? "можно по теме" : "простая лексика"),
     "Мягкий CTA: " + (customerSettings.useSoftCTA ? "разрешён только при явной уместности" : "не добавлять"),
     "Самопрезентация: " + (customerSettings.allowSelfPromotion ? "разрешена только при соответствии правилам владельца и контексту" : "запрещена")
-  ].join("\\n") : "";
+  ].join("\n") : "";
 
 
   if (postText.length < 10) {

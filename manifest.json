@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FERIXDI Threads",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "description": "Поиск подходящих публикаций и AI-комментарии в Threads",
   "permissions": [
     "storage",
@@ -9,7 +9,8 @@
     "alarms",
     "activeTab",
     "scripting",
-    "clipboardWrite"
+    "clipboardWrite",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://www.threads.com/*",

@@ -17,8 +17,10 @@ services:
         generateValue: true
       - key: KIE_API_KEY
         sync: false
-      - key: PROMO_CODES_JSON
-        value: '{"ferixditest":1,"ferixdiuse30":30}'
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: LICENSE_ADMIN_KEY
+        sync: false
 
 databases:
   - name: ferixdi-threads-db
