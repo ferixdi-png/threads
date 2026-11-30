@@ -74,8 +74,12 @@ export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) 
       res.json(q.rows[0]);
     }catch{res.status(500).json({error:"Stats unavailable"});}
   });
-  const menu={inline_keyboard:[[{text:"🔑 Получить лицензию",callback_data:"license"}],[{text:"📋 Мой промокод",callback_data:"license"}],[{text:"📖 Инструкция",callback_data:"help"}]]};
+  const menu={inline_keyboard:[[{text:"🔑 Получить лицензию",callback_data:"license"}],[{text:"📋 Мой промокод",callback_data:"license"}],[{text:"📦 Скачать актуальное расширение",callback_data:"download"}],[{text:"📖 Инструкция",callback_data:"help"}]]};
   async function send(chat_id,text,reply_markup=menu){return tg("sendMessage",{chat_id,text,reply_markup});}
+  async function isMember(userId) {
+    const member=await tg("getChatMember",{chat_id:channel,user_id:userId});
+    return ["creator","administrator","member"].includes(member.status)||(member.status==="restricted"&&member.is_member);
+  }
   async function issue(userId) {
     const member=await tg("getChatMember",{chat_id:channel,user_id:userId});
     if(!(["creator","administrator","member"].includes(member.status)||(member.status==="restricted"&&member.is_member))) return "Доступ к лицензии доступен подписчикам закрытого канала. После получения доступа повторите запрос.";
@@ -112,7 +116,15 @@ export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) 
       if(callback) await tg("answerCallbackQuery",{callback_query_id:callback.id}).catch(()=>{});
       const command=callback?.data||String(msg.text||"").split(" ")[0].split("@")[0];
       if(["license","/license"].includes(command))await send(msg.chat.id,await issue(user.id));
-      else if(["help","/help"].includes(command))await send(msg.chat.id,"Установите актуальную версию FERIXDI Threads и компонент защиты для вашей ОС. Войдите через Telegram и активируйте полученный промокод. Инструкции и актуальные сборки находятся в закрытом канале.");
+      else if(["help","/help"].includes(command))await send(msg.chat.id,"УСТАНОВКА FERIXDI THREADS\n\n1. Скачайте единый ZIP и полностью распакуйте его.\n2. В Google Chrome откройте chrome://extensions, включите режим разработчика и выберите папку с manifest.json через «Загрузить распакованное расширение».\n3. Для бессрочной лицензии: скопируйте ID расширения из раздела «Сведения».\nWindows: запустите native-host/Install-Windows.cmd и введите ID.\nmacOS (Intel или Apple Silicon): откройте Терминал, введите bash и через пробел перетащите файл native-host/macos/install.sh в окно Терминала, нажмите Enter и введите ID.\n4. Перезапустите Chrome. В расширении войдите через тот же Telegram-аккаунт, на который выдан ключ, и активируйте промокод.\n\nДля теста ferixditest системный компонент не требуется. Тест действует 24 часа, 20 ответов в сутки, интервал 180 секунд; повторный тест на том же Telegram-аккаунте недоступен.\n\nWindows проверен. Активация на реальном Mac пока не проверена; системный компонент macOS не нотарифицирован.");
+      else if(["download","/download"].includes(command)) {
+        if(!await isMember(user.id)) await send(msg.chat.id,"Скачивание доступно подписчикам закрытого канала.");
+        else {
+          const fileId=process.env.LICENSE_ARCHIVE_FILE_ID;
+          if(!fileId) await send(msg.chat.id,"Актуальная сборка пока не опубликована.");
+          else await tg("sendDocument",{chat_id:msg.chat.id,document:fileId,caption:"FERIXDI Threads — единый архив Windows/macOS. Перед установкой прочитайте инструкцию."});
+        }
+      }
       else await send(msg.chat.id,"FERIXDI Threads | Лицензии\n\nПолучите бессрочный промокод после автоматической проверки подписки на закрытый канал.");
       return res.sendStatus(200);
     }catch(e){console.error("License bot operation failed",e.code||"unknown");await send(msg.chat.id,"Временная ошибка. Повторите запрос позже.").catch(()=>{});return res.sendStatus(200);}
