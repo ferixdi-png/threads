@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#activationFeedback{margin-top:10px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;color:#6CA9D4;white-space:pre-wrap}
+#activationFeedback.error{color:#ff7189}
 body{width:370px;margin:0;padding:18px;background:#080A0B;color:#fff;font:14px Arial}
 h2{margin:0 0 7px;font-size:18px}
 p,.muted{color:#999;font-size:12px}
@@ -52,6 +55,7 @@ button:disabled{opacity:.5;cursor:wait}
     <input id="licenseCode" type="text" placeholder="Промокод" autocomplete="off">
     <button id="activate" type="submit">АКТИВИРОВАТЬ</button>
   </form>
+  <div id="activationFeedback" role="status" aria-live="polite" hidden></div>
 </div>
 <div id="upgradeNotice" hidden>Нужен полный доступ? <b>FERIXDI без внутренних лимитов на количество ответов в сутки и интервал между ними.</b> <a href="https://t.me/ferixdiii" target="_blank">Купить полный доступ</a><br><small>Ограничения и правила самой платформы Threads сохраняются.</small></div>
 <div class="top-actions">
