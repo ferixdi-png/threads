@@ -24,33 +24,17 @@ $installedHostExe = Join-Path $installDir "Ferixdi.DeviceHost.exe"
 Copy-Item -LiteralPath $hostExe -Destination $installedHostExe -Force
 
 $manifestPath = Join-Path $installDir "$hostName.json"
-# Preserve previously registered extension IDs when upgrading.
 if (Test-Path -LiteralPath $manifestPath) {
     try {
         $previous = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-        $extensionIds = @($extensionIds + @($previous.allowed_origins | ForEach-Object {
-            if ($_ -match '^chrome-extension://([a-p]{32})/
-    name = $hostName
-    description = "FERIXDI Threads device identity provider"
-    path = [System.IO.Path]::GetFullPath($installedHostExe)
-    type = "stdio"
-    allowed_origins = @($extensionIds | ForEach-Object { "chrome-extension://$_/" })
-}
-
-$manifestJson = $manifest | ConvertTo-Json -Depth 4
-[System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
-$registryPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
-New-Item -Path $registryPath -Force | Out-Null
-Set-Item -Path $registryPath -Value $manifestPath
-
-Write-Host ""
-Write-Host "FERIXDI device host установлен для текущего пользователя Windows." -ForegroundColor Green
-Write-Host "Перезапустите Chrome. Повторите установку в каждом профиле не требуется."
-Write-Host "Ключ устройства хранится отдельно от профилей Chrome и защищён Windows DPAPI."
-) { $Matches[1] }
-        }) | Sort-Object -Unique)
+        foreach ($origin in $previous.allowed_origins) {
+            if ($origin -match '^chrome-extension://([a-p]{32})/$') {
+                $extensionIds += $Matches[1]
+            }
+        }
     } catch { Write-Warning "Previous host manifest could not be read." }
 }
+$extensionIds = @($extensionIds | Sort-Object -Unique)
 $manifest = [ordered]@{
     name = $hostName
     description = "FERIXDI Threads device identity provider"
@@ -58,14 +42,9 @@ $manifest = [ordered]@{
     type = "stdio"
     allowed_origins = @($extensionIds | ForEach-Object { "chrome-extension://$_/" })
 }
-
 $manifestJson = $manifest | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
 $registryPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
 New-Item -Path $registryPath -Force | Out-Null
 Set-Item -Path $registryPath -Value $manifestPath
-
-Write-Host ""
-Write-Host "FERIXDI device host установлен для текущего пользователя Windows." -ForegroundColor Green
-Write-Host "Перезапустите Chrome. Повторите установку в каждом профиле не требуется."
-Write-Host "Ключ устройства хранится отдельно от профилей Chrome и защищён Windows DPAPI."
+Write-Host "FERIXDI installed successfully. Restart Chrome." -ForegroundColor Green
