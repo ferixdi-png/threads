@@ -1,0 +1,121 @@
+import crypto from "node:crypto";
+
+export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) {
+  const token = process.env.LICENSE_BOT_TOKEN;
+  const channel = process.env.LICENSE_CHANNEL_ID;
+  const secret = process.env.LICENSE_BOT_STORAGE_KEY || process.env.JWT_SECRET;
+  const enabled = Boolean(token && channel && secret);
+  const key = crypto.createHash("sha256").update("ferixdi-license-bot-storage-v1:" + (secret || "")).digest();
+  const webhookSecret = crypto.createHmac("sha256",key).update("telegram-webhook:" + (token || "")).digest("hex");
+  function encrypt(value) {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([c.update(value,"utf8"),c.final()]);
+    return Buffer.concat([iv,c.getAuthTag(),data]).toString("base64");
+  }
+  function decrypt(value) {
+    const b = Buffer.from(value,"base64");
+    const d = crypto.createDecipheriv("aes-256-gcm",key,b.subarray(0,12));
+    d.setAuthTag(b.subarray(12,28));
+    return Buffer.concat([d.update(b.subarray(28)),d.final()]).toString("utf8");
+  }
+  async function tg(method,body) {
+    const response = await fetch("https://api.telegram.org/bot"+token+"/"+method,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(12000)
+    });
+    const json = await response.json();
+    if(!response.ok || !json.ok) throw new Error("Telegram "+method+" failed: "+response.status);
+    return json.result;
+  }
+  async function init() {
+    await pool.query(`CREATE TABLE IF NOT EXISTS license_bot_pool (
+      code_hash TEXT PRIMARY KEY REFERENCES promo_codes(code_hash),
+      encrypted_code TEXT NOT NULL,
+      assigned_user_hash TEXT UNIQUE,
+      assigned_at TIMESTAMPTZ,
+      imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  }
+  async function register() {
+    if (!enabled) return;
+    const me = await tg("getMe",{});
+    const member = await tg("getChatMember",{chat_id:channel,user_id:me.id});
+    if (!["administrator","creator"].includes(member.status)) throw new Error("License bot must be channel administrator");
+    await tg("setWebhook",{url:publicUrl+"/license-bot/webhook",secret_token:webhookSecret,allowed_updates:["message","callback_query"]});
+    console.log("License bot webhook registered");
+  }
+  app.post("/api/admin/license-bot/import",requireLicenseAdmin,async(req,res)=>{
+    if(!enabled) return res.status(503).json({error:"License bot configuration missing"});
+    const codes=Array.isArray(req.body?.codes)?[...new Set(req.body.codes.map(x=>String(x).trim().toLowerCase()))]:[];
+    if(!codes.length||codes.length>50||codes.some(x=>!/^[a-f0-9]{64}$/.test(x))) return res.status(400).json({error:"Expected 1–50 existing codes"});
+    const c=await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('ferixdi-license-bot-import-v1'))");
+      const hashes=codes.map(sha);
+      const valid=await c.query(`SELECT p.code_hash FROM promo_codes p WHERE p.code_hash=ANY($1::text[]) AND p.enabled AND p.revoked_at IS NULL AND p.plan='commercial' AND p.duration_hours IS NULL AND NOT EXISTS(SELECT 1 FROM commercial_redemptions r WHERE r.promo_code_hash=p.code_hash) AND NOT EXISTS(SELECT 1 FROM licenses l WHERE l.promo_code_hash=p.code_hash)`,[hashes]);
+      if(valid.rowCount!==codes.length) { await c.query("ROLLBACK"); return res.status(409).json({error:"At least one code is invalid or already activated"}); }
+      const count=await c.query("SELECT count(*)::int AS n FROM license_bot_pool WHERE NOT(code_hash=ANY($1::text[]))",[hashes]);
+      if(count.rows[0].n+codes.length>50){await c.query("ROLLBACK");return res.status(409).json({error:"Bot pool maximum is 50"});}
+      let inserted=0;
+      for(const code of codes){
+        const q=await c.query("INSERT INTO license_bot_pool(code_hash,encrypted_code) VALUES($1,$2) ON CONFLICT DO NOTHING",[sha(code),encrypt(code)]);
+        inserted+=q.rowCount;
+      }
+      await c.query("COMMIT");
+      return res.json({imported:inserted,total:count.rows[0].n+codes.length});
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});console.error("License pool import failed",e.code||"unknown");return res.status(500).json({error:"Import failed"});}
+    finally{c.release();}
+  });
+  app.get("/api/admin/license-bot/stats",requireLicenseAdmin,async(_req,res)=>{
+    try {
+      const q=await pool.query("SELECT count(*)::int AS total,count(assigned_user_hash)::int AS assigned,count(*) FILTER(WHERE assigned_user_hash IS NULL)::int AS available FROM license_bot_pool");
+      res.json(q.rows[0]);
+    }catch{res.status(500).json({error:"Stats unavailable"});}
+  });
+  const menu={inline_keyboard:[[{text:"🔑 Получить лицензию",callback_data:"license"}],[{text:"📋 Мой промокод",callback_data:"license"}],[{text:"📖 Инструкция",callback_data:"help"}]]};
+  async function send(chat_id,text,reply_markup=menu){return tg("sendMessage",{chat_id,text,reply_markup});}
+  async function issue(userId) {
+    const member=await tg("getChatMember",{chat_id:channel,user_id:userId});
+    if(!(["creator","administrator","member"].includes(member.status)||(member.status==="restricted"&&member.is_member))) return "Доступ к лицензии доступен подписчикам закрытого канала. После получения доступа повторите запрос.";
+    const userHash=sha(userId);
+    const c=await pool.connect();
+    try{
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",["license-bot-user:"+userHash]);
+      let q=await c.query("SELECT encrypted_code FROM license_bot_pool WHERE assigned_user_hash=$1",[userHash]);
+      if(!q.rowCount){
+        q=await c.query(`WITH candidate AS (
+          SELECT b.code_hash FROM license_bot_pool b JOIN promo_codes p USING(code_hash)
+          WHERE b.assigned_user_hash IS NULL AND p.enabled AND p.revoked_at IS NULL
+          AND NOT EXISTS(SELECT 1 FROM commercial_redemptions r WHERE r.promo_code_hash=b.code_hash)
+          ORDER BY b.imported_at,b.code_hash LIMIT 1 FOR UPDATE OF b SKIP LOCKED
+        ) UPDATE license_bot_pool b SET assigned_user_hash=$1,assigned_at=NOW()
+          FROM candidate WHERE b.code_hash=candidate.code_hash RETURNING b.encrypted_code`,[userHash]);
+      }
+      const result=q.rowCount?decrypt(q.rows[0].encrypted_code):null;
+      await c.query("COMMIT");
+      return result?"Ваш бессрочный промокод FERIXDI Threads:\n\n"+result+"\n\nАктивируйте его в актуальном расширении через тот же Telegram-аккаунт. Сохраните ключ и не передавайте его другим.":"Свободные промокоды закончились. Обратитесь в поддержку.";
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}
+  }
+  app.post("/license-bot/webhook",async(req,res)=>{
+    if(!enabled) return res.sendStatus(503);
+    const actual=Buffer.from(String(req.get("X-Telegram-Bot-Api-Secret-Token")||""));
+    const expected=Buffer.from(webhookSecret);
+    if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return res.sendStatus(403);
+    const callback=req.body?.callback_query;
+    const msg=callback?.message||req.body?.message;
+    const user=callback?.from||msg?.from;
+    if(!user||msg?.chat?.type!=="private"||msg.chat.id!==user.id)return res.sendStatus(200);
+    try{
+      if(callback) await tg("answerCallbackQuery",{callback_query_id:callback.id}).catch(()=>{});
+      const command=callback?.data||String(msg.text||"").split(" ")[0].split("@")[0];
+      if(["license","/license"].includes(command))await send(msg.chat.id,await issue(user.id));
+      else if(["help","/help"].includes(command))await send(msg.chat.id,"Установите актуальную версию FERIXDI Threads и компонент защиты для вашей ОС. Войдите через Telegram и активируйте полученный промокод. Инструкции и актуальные сборки находятся в закрытом канале.");
+      else await send(msg.chat.id,"FERIXDI Threads | Лицензии\n\nПолучите бессрочный промокод после автоматической проверки подписки на закрытый канал.");
+      return res.sendStatus(200);
+    }catch(e){console.error("License bot operation failed",e.code||"unknown");await send(msg.chat.id,"Временная ошибка. Повторите запрос позже.").catch(()=>{});return res.sendStatus(200);}
+  });
+  return {init,register};
+}
