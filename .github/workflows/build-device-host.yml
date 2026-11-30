@@ -93,6 +93,23 @@ jobs:
           assert identity in pathlib.Path('stage/native-host/Install-FerixdiNativeHost.ps1').read_text(encoding='utf-8-sig')
           assert identity in pathlib.Path('stage/native-host/macos/install.sh').read_text()
           PY
+          printf '%s\r\n' '@echo off' 'call "%~dp0native-host\Install-Windows.cmd"' > stage/INSTALL-WINDOWS.cmd
+          printf '%s\n' '#!/bin/bash' 'HERE="$(cd "$(dirname "$0")" && pwd)"' 'exec /bin/bash "$HERE/native-host/macos/Install-Mac.command"' > stage/INSTALL-MAC.command
+          chmod +x stage/INSTALL-MAC.command
+          bash -n stage/INSTALL-MAC.command
+          cat > stage/START-HERE.txt <<'EOF'
+          FERIXDI THREADS
+          
+          1. Fully extract the ZIP to a permanent folder.
+          2. For a lifetime license, double-click INSTALL-WINDOWS.cmd
+             on Windows or INSTALL-MAC.command on macOS.
+             Do not launch files inside native-host manually.
+          3. In Chrome open chrome://extensions/, enable Developer mode,
+             click Load unpacked and select the folder containing manifest.json.
+          4. Restart Chrome, sign in via Telegram and activate your license.
+          Trial access does not require the installer.
+          Support: https://t.me/ferixdiii
+          EOF
           test -f stage/manifest.json
           (cd stage && zip -qr ../FERIXDI-Threads.zip .)
       - uses: actions/upload-artifact@v4
