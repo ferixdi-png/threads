@@ -64,7 +64,7 @@ export function installTelegramAI({app,pool,publicUrl}) {
     const direct=req.body?.message;
     if(direct) {
       if(direct.chat?.type==="private" && String(direct.from?.id)===owner && String(direct.chat.id)===owner && /^\/start(?:\s|$)/.test(direct.text||"")) {
-        try { await tg("sendMessage",{chat_id:owner,text:"✅ Уведомления Ferixdi подключены, сюда будут приходить сообщения для ручной обработки."}); } catch { console.warn("Telegram AI start response failed"); }
+        try { await tg("sendMessage",{chat_id:owner,text:"✅ Уведомления Ferixdi подключены, сюда будут приходить сообщения для ручной обработки и копии отправленных автоответов."}); } catch { console.warn("Telegram AI start response failed"); }
       }
       return res.sendStatus(200);
     }
@@ -141,6 +141,18 @@ export function installTelegramAI({app,pool,publicUrl}) {
         if(!prior) answer="Автоматический ответ Ferixdi. "+answer;
         answer=answer.slice(0,3900);
         const sent=await tg("sendMessage",{business_connection_id:cid,chat_id:chat,text:answer});
+        // Monitor only successfully sent business replies, privately in the owner's bot chat.
+        try {
+          const name=[m.from.first_name,m.from.last_name].filter(Boolean).join(" ") || "Собеседник";
+          const username=/^[A-Za-z0-9_]{5,32}$/.test(m.from.username||"") ? m.from.username : "";
+          const link=username ? "https://t.me/"+username : "tg://user?id="+m.from.id;
+          const header="✅ Автоответ отправлен\nСобеседник: "+name+(username?" (@"+username+")":"")+"\nID: "+m.from.id+"\nСсылка: "+link+"\n";
+          const body="\n📩 Входящее сообщение:\n"+m.text+"\n\n🤖 Отправленный ответ:\n"+answer;
+          const chars=Array.from(body);
+          for(let offset=0;offset<chars.length;offset+=3200) {
+            await tg("sendMessage",{chat_id:owner,text:header+chars.slice(offset,offset+3200).join(""),link_preview_options:{is_disabled:true}});
+          }
+        } catch { console.warn("Telegram AI monitoring notification failed"); }
         await pool.query("INSERT INTO telegram_ai_messages(connection_id,chat_id,message_id,role,body) VALUES ($1,$2,$3,'assistant',$4) ON CONFLICT DO NOTHING",[cid,chat,sent.message_id,answer]);
         await pool.query("DELETE FROM telegram_ai_messages WHERE connection_id=$1 AND chat_id=$2 AND created_at<NOW()-INTERVAL '30 days'",[cid,chat]);
         return res.sendStatus(200);
