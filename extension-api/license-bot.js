@@ -37,8 +37,12 @@ export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) 
       imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
   }
+  async function initArchive() {
+    await pool.query("CREATE TABLE IF NOT EXISTS license_bot_archive (id INTEGER PRIMARY KEY CHECK (id=1), file_id TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  }
   async function register() {
     if (!enabled) return;
+    await initArchive();
     const me = await tg("getMe",{});
     const member = await tg("getChatMember",{chat_id:channel,user_id:me.id});
     if (!["administrator","creator"].includes(member.status)) throw new Error("License bot must be channel administrator");
@@ -74,7 +78,7 @@ export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) 
       res.json(q.rows[0]);
     }catch{res.status(500).json({error:"Stats unavailable"});}
   });
-  const menu={inline_keyboard:[[{text:"🔑 Получить лицензию",callback_data:"license"}],[{text:"📋 Мой промокод",callback_data:"license"}],[{text:"📦 Скачать актуальное расширение",callback_data:"download"}],[{text:"📖 Инструкция",callback_data:"help"}]]};
+  const menu={inline_keyboard:[[{text:"🔑 Получить лицензию",callback_data:"license"}],[{text:"📋 Мой промокод",callback_data:"license"}],[{text:"📦 Скачать актуальное расширение",callback_data:"download"}],[{text:"📖 Инструкция",callback_data:"help"}],[{text:"🤝 Партнёрская программа",callback_data:"partner"}]]};
   async function send(chat_id,text,reply_markup=menu){return tg("sendMessage",{chat_id,text,reply_markup});}
   async function isMember(userId) {
     const member=await tg("getChatMember",{chat_id:channel,user_id:userId});
@@ -115,12 +119,25 @@ export function installLicenseBot({app,pool,requireLicenseAdmin,sha,publicUrl}) 
     try{
       if(callback) await tg("answerCallbackQuery",{callback_query_id:callback.id}).catch(()=>{});
       const command=callback?.data||String(msg.text||"").split(" ")[0].split("@")[0];
-      if(["license","/license"].includes(command))await send(msg.chat.id,await issue(user.id));
+      if(msg.document && String(msg.caption||"").trim()==="/publish") {
+        const member=await tg("getChatMember",{chat_id:channel,user_id:user.id});
+        const authorized=member.status==="creator" || (process.env.LICENSE_BOT_ADMIN_ID && String(user.id)===process.env.LICENSE_BOT_ADMIN_ID);
+        if(!authorized) {await send(msg.chat.id,"Публикация доступна только владельцу.");return res.sendStatus(200);}
+        if(msg.document.file_name!=="FERIXDI-Threads.zip" || !msg.document.file_size || msg.document.file_size>50000000) {
+          await send(msg.chat.id,"Отправьте именно внутренний FERIXDI-Threads.zip размером до 50 МБ с подписью /publish.");
+          return res.sendStatus(200);
+        }
+        await pool.query("INSERT INTO license_bot_archive(id,file_id) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET file_id=EXCLUDED.file_id,updated_at=NOW()",[msg.document.file_id]);
+        await send(msg.chat.id,"Архив опубликован. Подписчики могут скачать его через меню.");
+      }
+      else if(["partner","/partner"].includes(command)) await send(msg.chat.id,"ПАРТНЁРСКАЯ ПРОГРАММА FERIXDI THREADS\n\nРекомендуемый чек: 10 000–20 000 ₽. Оплата делится 50/50. Клиента можно направить автору или принять оплату самостоятельно.\n\nПосле оплаты:\n1. Отправьте клиенту ссылку: https://t.me/+N95tG912uswyMzFi\n2. Напишите автору @ferixdiii: «Клиент от меня: @username. Оплата получена, прими, пожалуйста, в закрытый канал». Укажите согласованную сумму и согласуйте расчёт 50/50.\n3. После подтверждения оплаты и предоставления доступа к каналу клиент самостоятельно запускает @FerixdiLicense_bot, получает индивидуальный бессрочный промокод и скачивает актуальный архив.\n4. Все инструкции доступны в закрытом канале и в боте.\n\nКаждый клиент получает один собственный ключ на свой Telegram-аккаунт. Партнёр не выпускает неограниченное количество ключей: выдача происходит только после допуска клиента в канал.",{inline_keyboard:[[{text:"Написать автору",url:"https://t.me/ferixdiii"}],[{text:"Вернуться в меню",callback_data:"menu"}]]});
+      else if(["license","/license"].includes(command))await send(msg.chat.id,await issue(user.id));
       else if(["help","/help"].includes(command))await send(msg.chat.id,"УСТАНОВКА FERIXDI THREADS\n\n1. Скачайте единый ZIP и полностью распакуйте его.\n2. В Google Chrome откройте chrome://extensions, включите режим разработчика и выберите папку с manifest.json через «Загрузить распакованное расширение».\n3. Для бессрочной лицензии: скопируйте ID расширения из раздела «Сведения».\nWindows: запустите native-host/Install-Windows.cmd и введите ID.\nmacOS (Intel или Apple Silicon): откройте Терминал, введите bash и через пробел перетащите файл native-host/macos/install.sh в окно Терминала, нажмите Enter и введите ID.\n4. Перезапустите Chrome. В расширении войдите через тот же Telegram-аккаунт, на который выдан ключ, и активируйте промокод.\n\nДля теста ferixditest системный компонент не требуется. Тест действует 24 часа, 20 ответов в сутки, интервал 180 секунд; повторный тест на том же Telegram-аккаунте недоступен.\n\nWindows проверен. Активация на реальном Mac пока не проверена; системный компонент macOS не нотарифицирован.");
       else if(["download","/download"].includes(command)) {
         if(!await isMember(user.id)) await send(msg.chat.id,"Скачивание доступно подписчикам закрытого канала.");
         else {
-          const fileId=process.env.LICENSE_ARCHIVE_FILE_ID;
+          const archive=await pool.query("SELECT file_id FROM license_bot_archive WHERE id=1");
+          const fileId=archive.rows[0]?.file_id || process.env.LICENSE_ARCHIVE_FILE_ID;
           if(!fileId) await send(msg.chat.id,"Актуальная сборка пока не опубликована.");
           else await tg("sendDocument",{chat_id:msg.chat.id,document:fileId,caption:"FERIXDI Threads — единый архив Windows/macOS. Перед установкой прочитайте инструкцию."});
         }
