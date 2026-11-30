@@ -3,6 +3,12 @@ const results = document.getElementById("results");
 const licenseStatus = document.getElementById("licenseStatus");
 const licenseForm = document.getElementById("licenseForm");
 const activateButton = document.getElementById("activate");
+const activationFeedback = document.getElementById("activationFeedback");
+function showActivationFeedback(message, error = false) {
+  activationFeedback.textContent = message;
+  activationFeedback.classList.toggle("error", error);
+  activationFeedback.hidden = !message;
+}
 const logList = document.getElementById("logList");
 
 function renderLog(entry) {
@@ -66,7 +72,7 @@ async function refreshLicense() {
       licenseStatus.textContent =
         "БЕСПЛАТНЫЙ ТЕСТОВЫЙ ДОСТУП\n" +
         "20 ответов в сутки · интервал 3 минуты\n" +
-        "Войдите через Telegram и активируйте тестовый промокод";
+        "Войдите через Telegram и активируйте тестовый или бессрочный промокод";
       licenseForm.hidden = false;
       document.getElementById("telegramLogin").hidden = false;
     }
@@ -83,9 +89,9 @@ document.getElementById("telegramLogin").addEventListener("click", async event =
   try {
     const result = await send({ type: "FERIXDI_TELEGRAM_START" });
     if (!result?.success) throw new Error(result?.error || "Не удалось открыть Telegram");
-    state.textContent = "Войдите в Telegram на открывшейся странице, затем вернитесь в расширение и активируйте промокод.";
+    showActivationFeedback("Войдите в Telegram на открывшейся странице, затем вернитесь в расширение и активируйте промокод.");
   } catch (error) {
-    state.textContent = error.message;
+    showActivationFeedback(error.message, true);
   } finally {
     button.disabled = false;
     button.textContent = "ВОЙТИ ЧЕРЕЗ TELEGRAM";
@@ -96,17 +102,18 @@ licenseForm.addEventListener("submit", async event => {
   event.preventDefault();
   activateButton.disabled = true;
   activateButton.textContent = "ПРОВЕРКА...";
+  showActivationFeedback("Проверяем промокод и авторизацию...");
   try {
     const code = document.getElementById("licenseCode").value.trim();
     const result = await send({ type: "FERIXDI_ACTIVATE", code });
     if (!result?.success) throw new Error(result?.error || "Активация не удалась");
-    state.textContent = result.plan === "full"
-      ? "Полный доступ FERIXDI успешно активирован. Внутренние лимиты сняты."
-      : "Тестовый доступ FERIXDI успешно активирован.";
+    showActivationFeedback(result.plan === "full"
+      ? "Полный доступ FERIXDI успешно активирован."
+      : "Тестовый доступ FERIXDI успешно активирован.");
     document.getElementById("licenseCode").value = "";
     await refreshLicense();
   } catch (error) {
-    state.textContent = error.message;
+    showActivationFeedback(error.message, true);
   } finally {
     activateButton.disabled = false;
     activateButton.textContent = "АКТИВИРОВАТЬ";
