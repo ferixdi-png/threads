@@ -132,7 +132,7 @@ async function refreshTestLicense() {
   const data = await postJson("/api/license/refresh", { installationId });
   await chrome.storage.local.set({
     licenseToken: data.token,
-    licenseExpiresAt: null,
+    licenseExpiresAt: data.expiresAt,
     licensePlan: "test",
     intervalMin: 180
   });
@@ -529,7 +529,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (message?.type === "FERIXDI_AUTOMATION_START") {
-      const saved = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "intervalMin"]);
+      const saved = await chrome.storage.local.get(["licenseToken", "licenseExpiresAt", "intervalMin", "licensePlan"]);
       if (saved.licensePlan === "test" && saved.licenseToken &&
           saved.licenseExpiresAt && new Date(saved.licenseExpiresAt).getTime() <= Date.now()) {
         await refreshTestLicense();
@@ -539,7 +539,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           new Date(refreshed.licenseExpiresAt).getTime() <= Date.now())) {
         throw new Error("Для запуска автоматизации сначала активируйте доступ.");
       }
-      const licenseStatus = await getJson("/api/license/status", saved.licenseToken);
+      const licenseStatus = await getJson("/api/license/status", refreshed.licenseToken);
       await chrome.storage.local.set({ licensePlan: licenseStatus.plan || "full" });
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id || !/^https:\/\/(www\.)?threads\.(com|net)\//.test(tab.url || "")) {
