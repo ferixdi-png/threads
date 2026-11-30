@@ -109,7 +109,7 @@ licenseForm.addEventListener("submit", async event => {
     if (!result?.success) throw new Error(result?.error || "Активация не удалась");
     showActivationFeedback(result.plan === "full"
       ? "Полный доступ FERIXDI успешно активирован."
-      : "Тестовый доступ FERIXDI успешно активирован.");
+      : result.plan === "test" ? "Тестовый доступ FERIXDI успешно активирован." : "Лицензия успешно активирована.");
     document.getElementById("licenseCode").value = "";
     await refreshLicense();
   } catch (error) {
