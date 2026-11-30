@@ -455,6 +455,9 @@ app.post("/api/device/challenge", (_req, res) => {
 
 app.post("/api/activate", async (req, res) => {
   const code = String(req.body?.code || "").trim().toLowerCase();
+  if (code === "ferixdiuse30") {
+    return res.status(400).json({ error: "Общий промокод ferixdiuse30 больше не действует. Инструкция по получению индивидуального промокода и обновлению расширения: https://t.me/+N95tG912uswyMzFi" });
+  }
   const installationId = String(req.body?.installationId || "").trim();
   const ticket = String(req.body?.telegramTicket || "").trim();
   const devicePublicKey = String(req.body?.devicePublicKey || "").trim();
