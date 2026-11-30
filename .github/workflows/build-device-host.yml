@@ -76,9 +76,16 @@ jobs:
           PY
           cp native-host/Install-FerixdiNativeHost.ps1 native-host/Install-Windows.cmd stage/native-host/
           cp binaries/windows/Ferixdi.DeviceHost.exe stage/native-host/
-          cp native-host/macos/install.sh stage/native-host/macos/
+          cp native-host/macos/install.sh native-host/macos/Install-Mac.command stage/native-host/macos/
           cp binaries/macos/Ferixdi.DeviceHost stage/native-host/macos/
-          chmod +x stage/native-host/macos/{install.sh,Ferixdi.DeviceHost}
+          chmod +x stage/native-host/macos/{install.sh,Install-Mac.command,Ferixdi.DeviceHost}
+          python3 - <<'PY'
+          import json, hashlib, base64, pathlib
+          m=json.loads(pathlib.Path('stage/manifest.json').read_text())
+          identity=''.join(chr(97+int(c,16)) for c in hashlib.sha256(base64.b64decode(m['key'])).hexdigest()[:32])
+          assert identity in pathlib.Path('stage/native-host/Install-FerixdiNativeHost.ps1').read_text(encoding='utf-8-sig')
+          assert identity in pathlib.Path('stage/native-host/macos/install.sh').read_text()
+          PY
           test -f stage/manifest.json
           (cd stage && zip -qr ../FERIXDI-Threads.zip .)
       - uses: actions/upload-artifact@v4
