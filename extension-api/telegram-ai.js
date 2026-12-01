@@ -25,6 +25,15 @@ function cannedTelegramReply(text, history) {
   return null;
 }
 
+const SUPPORT_REQUEST = "Пришли скрин журнала расширения с ошибкой и напиши, что именно перестало работать. Только скрой ключи и личные данные на скрине, пожалуйста";
+const SUPPORT_FORMAL = "Пришлите скрин журнала расширения с ошибкой и уточните, что именно перестало работать. Ключи и личные данные на скрине лучше скрыть";
+function supportIntent(text) {
+  const s=String(text||"").toLowerCase().replace(/ё/g,"е");
+  return /(?:не\s+(?:работает|запускается|активируется|отправляет|комментирует|грузится|устанавливается)|перестал[аио]?\s+(?:работать|отправлять|комментировать)|(?:проблем[аы]|ошибк[аиу]|сбой)\s*(?:с|при|в)?\s*(?:api|ключ|лицензи|активаци|расширени|установ|генераци|отправк)|(?:api|ключ|расширени|активаци|лицензи).{0,40}(?:ошибк|сбой|проблем|не работает)|последняя.{0,30}(?:час|минут).{0,15}назад|^\s*(?:ошибка|сбой|проблема)\s*[!.?]*$)/iu.test(s);
+}
+function wantsHuman(text) {
+  return /(?:позовите|позови|подключите|подключи|дайте|давай|хочу|можно|нужен|нужна|связаться).{0,35}(?:оператор|живым человеком|живого человека|лично с дмитри|лично с димой)|(?:ответь|ответьте|напиши|напишите).{0,20}(?:лично|сам|вручную)|(?:это|какой)\s+кринж|^(?:оператор|позовите оператора|позови оператора)[.!?\s]*$/iu.test(String(text||""));
+}
 export function installTelegramAI({app,pool,publicUrl}) {
   const token = process.env.TELEGRAM_AI_BOT_TOKEN;
   const key = process.env.OPENAI_API_KEY;
@@ -43,6 +52,12 @@ export function installTelegramAI({app,pool,publicUrl}) {
     if (!r.ok || !d.ok) throw new Error("Telegram HTTP "+r.status);
     return d.result;
   }
+  async function pauseChat(cid,chat) {
+    await pool.query("INSERT INTO telegram_ai_pauses(connection_id,chat_id,until_at) VALUES ($1,$2,'infinity'::timestamptz) ON CONFLICT(connection_id,chat_id) DO UPDATE SET until_at=EXCLUDED.until_at",[cid,chat]);
+  }
+  async function isPaused(cid,chat) {
+    return (await pool.query("SELECT 1 FROM telegram_ai_pauses WHERE connection_id=$1 AND chat_id=$2 AND until_at>NOW()",[cid,chat])).rowCount>0;
+  }
   async function notifyOwner(m, reason) {
     try {
       const claimed=await pool.query("INSERT INTO telegram_ai_alerts(connection_id,chat_id,message_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING message_id",[m.business_connection_id,String(m.chat.id),m.message_id]);
@@ -52,7 +67,9 @@ export function installTelegramAI({app,pool,publicUrl}) {
       const link=username ? "https://t.me/"+username : "tg://user?id="+m.from.id;
       const body=m.text || m.caption || (m.voice?"Голосовое сообщение":m.photo?"Фотография":m.document?"Документ":m.video?"Видео":"Сообщение другого формата");
       try {
-        await tg("sendMessage",{chat_id:owner,text:("🔔 Требуется личный ответ\n\nСобеседник: "+name+(username?" (@"+username+")":"")+"\nID: "+m.from.id+"\nСсылка: "+link+"\n\nСообщение: "+body.slice(0,2800)+"\n\nПричина: "+reason).slice(0,3900),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"Открыть профиль",url:link}]]}});
+        await tg("sendMessage",{chat_id:owner,text:("🔔 Требуется личный ответ\n\nСобеседник: "+name+(username?" (@"+username+")":"")+"\nID: "+m.from.id+"\nСсылка: "+link+"\n\nСообщение: "+body.slice(0,2800)+"\n\nПричина: "+reason+"\nВозобновить автоответы: /resume "+m.chat.id).slice(0,3900),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"Открыть профиль",url:link}]]}});
+        if(m.photo?.length) await tg("sendPhoto",{chat_id:owner,photo:m.photo[m.photo.length-1].file_id,caption:"Скриншот от "+name+" ("+m.chat.id+")"});
+        else if(m.document && /^image\//i.test(m.document.mime_type||"")) await tg("sendDocument",{chat_id:owner,document:m.document.file_id,caption:"Скриншот от "+name+" ("+m.chat.id+")"});
       } catch {
         await pool.query("DELETE FROM telegram_ai_alerts WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3",[m.business_connection_id,String(m.chat.id),m.message_id]);
         console.warn("Telegram AI owner notification failed; check bot /start");
@@ -94,6 +111,14 @@ export function installTelegramAI({app,pool,publicUrl}) {
     console.info("Telegram AI update received", {kind:req.body?.business_message?"business_message":req.body?.business_connection?"business_connection":req.body?.message?"message":"other"});
     const direct=req.body?.message;
     if(direct) {
+      if(direct.chat?.type==="private" && String(direct.from?.id)===owner && String(direct.chat.id)===owner) {
+        const resume=/^\/resume\s+(\d+)\s*$/.exec(direct.text||"");
+        if(resume) {
+          await pool.query("DELETE FROM telegram_ai_pauses WHERE chat_id=$1",[resume[1]]);
+          await tg("sendMessage",{chat_id:owner,text:"Автоответы возобновлены для "+resume[1]});
+          return res.sendStatus(200);
+        }
+      }
       if(direct.chat?.type==="private" && String(direct.from?.id)===owner && String(direct.chat.id)===owner && /^\/start(?:\s|$)/.test(direct.text||"")) {
         try { await tg("sendMessage",{chat_id:owner,text:"✅ Уведомления Ferixdi подключены, сюда будут приходить сообщения для ручной обработки и копии отправленных автоответов."}); } catch { console.warn("Telegram AI start response failed"); }
       }
@@ -114,8 +139,9 @@ export function installTelegramAI({app,pool,publicUrl}) {
       }
       if (String(m.from.id)!==chat || Date.now()/1000-m.date>600) { console.info("Telegram AI skipped sender or stale message"); return res.sendStatus(200); }
       console.info("Telegram AI accepted incoming message");
-      if(typeof m.text!=="string" || !m.text.trim()) {
-        await notifyOwner(m,"Вложение или сообщение без текста");
+      if(m.photo?.length || m.document || m.voice || m.video || typeof m.text!=="string" || !m.text.trim()) {
+        if(m.photo?.length || m.document || m.voice || m.video) await pauseChat(cid,chat);
+        await notifyOwner(m,"Вложение или сообщение без текста: требуется личный ответ");
         return res.sendStatus(200);
       }
       const lock=cid+":"+chat;
@@ -124,19 +150,37 @@ export function installTelegramAI({app,pool,publicUrl}) {
       try {
         const ownerReplied=async()=> (await pool.query("SELECT 1 FROM telegram_ai_messages WHERE connection_id=$1 AND chat_id=$2 AND role='assistant' AND message_id>$3 LIMIT 1",[cid,chat,m.message_id])).rowCount>0;
         if(await ownerReplied()) return res.sendStatus(200);
+        if(await isPaused(cid,chat)) { await notifyOwner(m,"Диалог передан на ручное ведение"); return res.sendStatus(200); }
         const inserted=await pool.query("INSERT INTO telegram_ai_messages(connection_id,chat_id,message_id,role,body) VALUES ($1,$2,$3,'user',$4) ON CONFLICT DO NOTHING RETURNING message_id",[cid,chat,m.message_id,m.text.slice(0,4000)]);
         if(!inserted.rowCount) return res.sendStatus(200);
         const history=await pool.query("SELECT role,body FROM telegram_ai_messages WHERE connection_id=$1 AND chat_id=$2 AND created_at>NOW()-INTERVAL '30 days' ORDER BY message_id DESC LIMIT 32",[cid,chat]);
         const input=history.rows.reverse().map(x=>({role:x.role,content:x.body}));
-        let decision=cannedTelegramReply(m.text,input);
+        const recent=input.slice(0,-1).reverse().find(x=>x.role==="assistant");
+        const awaitingScreenshot=recent && [SUPPORT_REQUEST,SUPPORT_FORMAL].includes(recent.content);
+        if(wantsHuman(m.text)) {
+          await pauseChat(cid,chat);
+          await notifyOwner(m,"Собеседник просит личный ответ или выражает недовольство");
+          return res.sendStatus(200);
+        }
+        if(awaitingScreenshot) {
+          if(/^(?:\s|\p{Emoji_Presentation}|\p{Extended_Pictographic}|[!?.,])+$|^\s*(?:sos|сос|ау|ну|алло)[!?\s]*$/iu.test(m.text)) {
+            await notifyOwner(m,"Ожидается скриншот технической проблемы; повторный автоответ подавлен");
+            return res.sendStatus(200);
+          }
+          await pauseChat(cid,chat);
+          await notifyOwner(m,"Получено уточнение технической проблемы; требуется личная диагностика");
+          return res.sendStatus(200);
+        }
+        const informal=/(?:^|\s)(?:привет|скинь|подскажи|слушай|дима|ты|тебе|твой)(?:[\s,.!?]|$)/iu.test(input.filter(x=>x.role==="user").slice(-6).map(x=>x.content).join(" "));
+        let decision=supportIntent(m.text)?{action:"reply",text:informal?SUPPORT_REQUEST:SUPPORT_FORMAL}:cannedTelegramReply(m.text,input);
         if(decision) console.info("Telegram AI local template");
         if(!decision) {
         const instructions = `Ты автоматизированный коммерческий представитель Ferixdi AI в личном Telegram Дмитрия. Пиши естественно, в стиле Дмитрия, допускается первое лицо от имени бизнеса, но без ложного утверждения, что ты сам Дмитрий. Если спрашивают, кто отвечает, честно сообщи об автоматизации. Не добавляй служебные подписи или шаблонные префиксы к ответам. Не выдавай себя за Дмитрия; если спрашивают, кто отвечает, честно сообщи, что это автоматизированный ассистент.
 ВОЗРАЖЕНИЯ И ПРЕКРАЩЕНИЕ ОБЩЕНИЯ: если собеседник пишет «че спамишь», «зачем спамите», «это спам» или выражает раздражение из-за автоматических комментариев, не используй дежурное приветствие и не пытайся перевести разговор в продажу. Кратко и естественно объясни, что расширение для автокомментинга в Threads анализирует контекст публикаций и генерирует индивидуальные ответы для привлечения клиентов. Не утверждай категорически, что автоматизация не является спамом: восприятие и правила платформы могут отличаться. Уважай негативную реакцию, не задавай продающий вопрос. При явной просьбе прекратить общение выбери handoff. Не используй фразы «Автоматический ответ от службы поддержки», «Пишу по запросу», «Чем могу быть полезен именно вам», «по Ferixdi Threads». Не добавляй шаблонные служебные подписи; если прямо спрашивают об автоматизации, отвечай честно.
-ЖИВОЕ ОБЩЕНИЕ (приоритет для тона всех ответов): общайся добродушно, харизматично, тепло и естественно, как внимательный консультант в личной переписке. Проявляй инициативу и интерес к задаче, говори простым разговорным русским языком, адаптируй тон и обращение на ты или вы к собеседнику. Не начинай каждый ответ с «Отлично», «Понимаю», имени клиента, формального приветствия или шаблонной похвалы. Избегай канцелярита, механических перечислений в простых ответах, чрезмерных эмодзи, искусственного восторга и повторов. Допустим лёгкий уместный юмор, но без фамильярности, насмешек или обесценивания проблемы. При технической ошибке спокойно предложи конкретный следующий шаг и один диагностический вопрос: «Давайте разберёмся 😊 Расширение вообще не запускается или запускается, но комментарии не оставляет?». При названной нише переходи непосредственно к полезной рекомендации: «Тут я бы начал с поиска самих заказчиков, а не коллег по профессии». При известном решении сразу объясни его. Сложные консультации структурируй для удобства чтения, сохраняя человеческий тон. Не имитируй личные воспоминания, эмоции, действия или личность владельца; при вопросе об авторстве честно сообщай об автоматизации. Не скрывай существенные ограничения продукта. Завершай одним естественным содержательным вопросом только когда он действительно продвигает разговор. Уважай отказ от дальнейшего общения.
+ЖИВОЕ ОБЩЕНИЕ (приоритет для тона всех ответов): общайся добродушно, харизматично, тепло и естественно, как внимательный консультант в личной переписке. Проявляй инициативу и интерес к задаче, говори простым разговорным русским языком, адаптируй тон и обращение на ты или вы к собеседнику. Не начинай каждый ответ с «Отлично», «Понимаю», имени клиента, формального приветствия или шаблонной похвалы. Избегай канцелярита, механических перечислений в простых ответах, чрезмерных эмодзи, искусственного восторга и повторов. Допустим лёгкий уместный юмор, но без фамильярности, насмешек или обесценивания проблемы. При технической ошибке используй правило поддержки ниже; говори коротко и по существу, без дежурных фраз. При названной нише переходи непосредственно к полезной рекомендации: «Тут я бы начал с поиска самих заказчиков, а не коллег по профессии». При общем вопросе об использовании сразу объясни проверенное решение. Сложные консультации структурируй для удобства чтения, сохраняя человеческий тон. Не имитируй личные воспоминания, эмоции, действия или личность владельца; при вопросе об авторстве честно сообщай об автоматизации. Не скрывай существенные ограничения продукта. Завершай одним естественным содержательным вопросом только когда он действительно продвигает разговор. Уважай отказ от дальнейшего общения.
 СТИЛЬ: на вы, если клиент не перешёл на ты; по возможности одно связное предложение, без длинных и коротких тире, без отдельной частицы «не» в обычной речи, используй утвердительные формулировки без искажения смысла. Эмодзи допустимы. Завершай конкретным уместным вопросом, если есть смысл продолжать диалог. Проявляй инициативу помочь: вместо «если понадобится помощь, обращайтесь» после выдачи теста спроси нишу, если она неизвестна, и предложи подобрать SEO, промпт и настройки под целевую аудиторию. Если ниша известна, сразу дай конкретные варианты и уточни только недостающую информацию. Сначала предоставь запрошенное, затем помогай; не навязывай вопросы при отказе, завершении разговора или вне темы. Без канцелярита, повторных приветствий, давления и шаблонной рекламы.
 КЛАССИФИКАЦИЯ: изучи последние сообщения. Отвечай только если текущий контекст касается Threads, расширения, теста, продажи, поддержки, маркетинга вокруг продукта или партнёрства. Короткие ответы интерпретируй по контексту. Личное, бытовое, реклама, рассылки, спам, сложные технические проблемы и вопросы возврата оставляй владельцу. При отсутствии сведений уточни вопрос или оставь владельцу. Никогда не выдумывай факты.
-ТЕХНИЧЕСКАЯ ПОДДЕРЖКА (по исходникам расширения): при сообщении об ошибке сначала помоги решить её, выбери reply, если есть проверенное решение или полезный уточняющий вопрос. Если клиент пишет только «ошибка», попроси точный текст ошибки, ОС, браузер и этап установки/активации/работы, обычно достаточно одного вопроса. Если приложен скриншот, голосовое или решение требует доступа к устройству, передай владельцу. Не проси пароль, токен, код входа Telegram или секретный ключ.
+ТЕХНИЧЕСКАЯ ПОДДЕРЖКА (высший приоритет над рекомендациями ниже): при сообщении о фактическом сбое попроси одним коротким сообщением скрин журнала с ошибкой и только недостающую конкретику, предупреди скрыть секреты. Не угадывай причину, не советуй переустановку или повторную активацию вслепую. После уточнений или вложения выбери handoff. Если человек просит оператора, раздражён ответами ассистента или хочет личного общения, немедленно выбери handoff, без споров и рекламных ответов. Эмодзи и SOS после запроса скрина не являются новой задачей: не повторяй вопросы. Сохраняй обращение на ты/вы по всей переписке. Не проси пароль, токен, код входа Telegram или секретный ключ. Ниже справочные решения для общих вопросов об использовании, а не для слепой диагностики.
 1. Установка коммерческого доступа: распаковать актуальный архив полностью, запустить из распакованной папки INSTALL-WINDOWS.cmd для Windows или INSTALL-MAC.command для macOS, перезапустить Chrome, повторить активацию. При ошибке компонента проверки устройства это основное решение. Повторно устанавливать расширение обычно не требуется. Если установщик выдаёт ошибку, попроси точный текст ошибки и ОС, при неизвестной ошибке передай владельцу. Для тестового кода Device Host не требуется.
 2. Сессия Telegram истекла, подтверждение Telegram истекло, либо требуется авторизация: нажать «Войти через Telegram» в расширении, подтвердить аккаунт на открывшейся странице, вернуться в расширение и нажать «Активировать». При повторении ошибки уточни этап и точный текст.
 3. Промокод уже привязан к другому компьютеру или отозван: привязка коммерческой лицензии постоянная, один код на устройство, повторная активация отозванного кода невозможна. Передай владельцу, не обещай замену или сброс. Для теста повторное использование на том же Telegram-аккаунте может быть отклонено. Старый общий код ferixdiuse30 отключён, владельцы коммерческого доступа получают индивидуальный код через бота в закрытом канале.
@@ -186,10 +230,11 @@ SEO-слова: достаточно одного совпадения, пуст
         const raw=(d.output||[]).flatMap(x=>x.type==="message"?(x.content||[]):[]).filter(x=>x.type==="output_text").map(x=>x.text).join("").trim();
         try { decision=JSON.parse(raw); } catch { await notifyOwner(m,"Ответ GPT в неверном формате"); return res.sendStatus(200); }
         }
-        if(await ownerReplied()) return res.sendStatus(200);
+        if(await ownerReplied() || await isPaused(cid,chat)) return res.sendStatus(200);
         console.info("Telegram AI decision", ["reply","skip","handoff","payment","crypto","paid","partner_sale","partner_invite"].includes(decision?.action)?decision.action:"invalid");
         if(decision?.action==="skip") return res.sendStatus(200);
         if(!["reply","payment","crypto","paid","partner_sale","partner_invite"].includes(decision?.action)) {
+          await pauseChat(cid,chat);
           await notifyOwner(m,"Вопрос вне контекста или требует ручной диагностики");
           return res.sendStatus(200);
         }
@@ -224,6 +269,7 @@ SEO-слова: достаточно одного совпадения, пуст
         answer=answer.replace(/^(?:Автоматический ответ(?: Ferixdi| от службы поддержки)?[.:!]?\s*)+/iu,"").trim();
         if(!answer) { await notifyOwner(m,"Пустой ответ после очистки подписи"); return res.sendStatus(200); }
         answer=answer.slice(0,3900);
+        if(await ownerReplied() || await isPaused(cid,chat)) return res.sendStatus(200);
         const sent=await tg("sendMessage",{business_connection_id:cid,chat_id:chat,text:answer});
         console.info("Telegram AI reply sent");
         // Monitor only successfully sent business replies, privately in the owner's bot chat.
