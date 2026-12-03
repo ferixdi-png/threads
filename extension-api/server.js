@@ -193,16 +193,17 @@ async function initDb() {
     await client.query("CREATE INDEX IF NOT EXISTS device_request_nonces_expiry_idx ON device_request_nonces(expires_at)");
 
     const testCodeHash = sha("ferixditest");
+    const secondTestCodeHash = sha("ferixditest2");
     const oldCommercialCodeHash = sha("ferixdiuse30");
 
     // Тестовый код остаётся многоразовым для разных пользователей, срок 24 часа.
     // Он намеренно не получает device_public_key и не проходит аппаратную проверку.
     await client.query(
       `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
-       VALUES($1, 24, TRUE, 'test', NULL)
+       VALUES($1, 24, TRUE, 'test', NULL), ($2, 24, TRUE, 'test', NULL)
        ON CONFLICT(code_hash) DO UPDATE
        SET plan = 'test'`,
-      [testCodeHash]
+      [testCodeHash, secondTestCodeHash]
     );
     // Existing test expiration dates are preserved.
 
@@ -525,8 +526,15 @@ app.post("/api/activate", async (req, res) => {
           await client.query("COMMIT");
           return res.json({ token: jwt.sign({ sub: licenseKey }, JWT_SECRET), expiresAt: row.expires_at, plan: "test" });
         }
-        await client.query("ROLLBACK");
-        return res.status(409).json({ error: "Для этой установки уже активирован другой доступ." });
+        // A second trial may replace only an expired original trial belonging to the same Telegram user.
+        const canRetryExpiredTest = code === "ferixditest2" &&
+          row.promo_code_hash === sha("ferixditest") &&
+          row.telegram_user_hash === telegramUserHash &&
+          row.expires_at && new Date(row.expires_at) <= new Date();
+        if (!canRetryExpiredTest) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Для этой установки уже активирован другой доступ." });
+        }
       }
 
       const priorRedemption = await client.query(
