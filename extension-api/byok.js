@@ -115,7 +115,7 @@ function page(res, title, html, script, telegram = false) {
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
   res.set("Cross-Origin-Opener-Policy", telegram ? "same-origin-allow-popups" : "same-origin");
-  res.set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-" + nonce + "'" + (telegram ? " https://telegram.org https://oauth.telegram.org" : "") + "; style-src 'unsafe-inline'; connect-src 'self'" + (telegram ? " https://oauth.telegram.org" : "") + "; frame-src " + (telegram ? "https://oauth.telegram.org https://telegram.org" : "'none'") + "; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-" + nonce + "'" + (telegram ? " https://telegram.org https://oauth.telegram.org 'unsafe-eval'" : "") + "; style-src 'unsafe-inline'; connect-src 'self'" + (telegram ? " https://oauth.telegram.org" : "") + "; frame-src " + (telegram ? "https://oauth.telegram.org https://telegram.org" : "'none'") + "; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.type("html").send("<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc(title) + "</title><style>body{background:#080a0b;color:#fff;font:16px system-ui;margin:0}main{max-width:530px;margin:6vh auto;padding:24px}h1{font-size:26px}p{color:#b9c2cc;line-height:1.55}label{display:block;margin-top:18px;color:#b9c2cc}input,select,button{box-sizing:border-box;width:100%;padding:12px;border:1px solid #34404a;border-radius:9px;background:#141a20;color:white;font:inherit;margin:6px 0}button{background:#c41f48;border:none;cursor:pointer}button.secondary{background:#252d36}button:disabled{opacity:.5;cursor:wait}a{color:#6ca9d4}#status{white-space:pre-wrap;overflow-wrap:anywhere;color:#6ca9d4}small{color:#b9c2cc}</style></head><body><main>" + html.replaceAll("__NONCE__", nonce) + "</main><script nonce='" + nonce + "'>" + script + "</script></body></html>");
 }
 export function installByok({ app, pool, validTelegramLogin, telegramBotUsername, publicUrl }) {
@@ -188,6 +188,7 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
     if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) throw new SafeError("Выберите лицензию.");
     await activeLicense(id,req.byokUser);
     const model = req.body?.model;
+    if (typeof model !== "string") throw new SafeError("Выберите модель.");
     modelFor(model);
     let key = req.body?.key;
     if (key === "") {
@@ -217,6 +218,7 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
   }));
   app.post("/settings/reset",guard,signed,safe(async(req,res)=>{
     const id=req.body?.installation;
+    if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) throw new SafeError("Выберите лицензию.");
     await activeLicense(id,req.byokUser);
     await pool.query("DELETE FROM byok_settings WHERE installation_hash=$1 AND telegram_user_hash=$2",[id,req.byokUser]);
     res.json({ok:true});
