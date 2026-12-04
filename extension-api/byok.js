@@ -4,10 +4,251 @@ import rateLimit from "express-rate-limit";
 
 const BASE = "https://api.kie.ai";
 export const MODELS = Object.freeze({
-  "deepseek-v4-1-flash": { name: "DeepSeek V4.1 Flash", path: "/openai/v1/responses", protocol: "responses", effort: "none" },
-  "gpt-6-1-terra": { name: "GPT-6.1 Terra", path: "/codex/v1/responses", protocol: "responses", effort: "none" },
-  "gemini-4-hydrogen": { name: "Gemini 4 Hydrogen", path: "/gemini-4-hydrogen-openai/v1/chat/completions", protocol: "completions", effort: "low" },
-  "claude-haiku-5-5": { name: "Claude Haiku 5.5", path: "/claude/v1/messages", protocol: "messages" }
+  "deepseek-v4-1-flash": {
+    "name": "DeepSeek V4.1 Flash",
+    "path": "/openai/v1/responses",
+    "protocol": "responses",
+    "effort": "none",
+    "plain": true
+  },
+  "gpt-6-1-terra": {
+    "name": "GPT 6.1 Terra",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "none"
+  },
+  "gpt-6-1-sol": {
+    "name": "GPT 6.1 Sol",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-6-2-sol": {
+    "name": "GPT 6.2 Sol",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-6-2-astra": {
+    "name": "GPT 6.2 Astra",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-6-sol": {
+    "name": "GPT 6 Sol",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-6-astra": {
+    "name": "GPT 6 Astra",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-5-6-terra": {
+    "name": "GPT 5.6 Terra",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-5-6-sol": {
+    "name": "GPT 5.6 Sol",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-5-6-luna": {
+    "name": "GPT 5.6 Luna",
+    "path": "/codex/v1/responses",
+    "protocol": "responses",
+    "effort": "low"
+  },
+  "gpt-5-2": {
+    "name": "GPT 5.2",
+    "path": "/gpt-5-2/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": false
+  },
+  "claude-haiku-5-5": {
+    "name": "Claude Haiku 5.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-sonnet-5-5": {
+    "name": "Claude Sonnet 5.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-5-5": {
+    "name": "Claude Opus 5.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-fable-5": {
+    "name": "Claude Fable 5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-sonnet-5": {
+    "name": "Claude Sonnet 5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-5": {
+    "name": "Claude Opus 5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-4-8": {
+    "name": "Claude Opus 4.8",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-4-7": {
+    "name": "Claude Opus 4.7",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-4-6": {
+    "name": "Claude Opus 4.6",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-opus-4-5": {
+    "name": "Claude Opus 4.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-sonnet-4-6": {
+    "name": "Claude Sonnet 4.6",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-sonnet-4-5": {
+    "name": "Claude Sonnet 4.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "claude-haiku-4-5": {
+    "name": "Claude Haiku 4.5",
+    "path": "/claude/v1/messages",
+    "protocol": "messages"
+  },
+  "gemini-4-hydrogen": {
+    "name": "Gemini 4 Hydrogen",
+    "path": "/gemini-4-hydrogen-openai/v1/chat/completions",
+    "protocol": "completions",
+    "effort": "low",
+    "includeThoughts": true
+  },
+  "gemini-4-neon": {
+    "name": "Gemini 4 Neon",
+    "path": "/gemini-4-neon-openai/v1/chat/completions",
+    "protocol": "completions",
+    "effort": "low",
+    "includeThoughts": true
+  },
+  "gemini-4-carbon": {
+    "name": "Gemini 4 Carbon",
+    "path": "/gemini-4-carbon-openai/v1/chat/completions",
+    "protocol": "completions",
+    "effort": "low",
+    "includeThoughts": true
+  },
+  "gemini-4-argon": {
+    "name": "Gemini 4 Argon",
+    "path": "/gemini-4-argon-openai/v1/chat/completions",
+    "protocol": "completions",
+    "effort": "low",
+    "includeThoughts": true
+  },
+  "gemini-3-8-flash": {
+    "name": "Gemini 3.8 Flash",
+    "path": "/gemini-3-8-flash-openai/v1/chat/completions",
+    "protocol": "completions",
+    "effort": "low",
+    "includeThoughts": true
+  },
+  "gemini-3-7-flash": {
+    "name": "Gemini 3.7 Flash",
+    "path": "/gemini-3-7-flash-openai/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "gemini-3-6-flash": {
+    "name": "Gemini 3.6 Flash",
+    "path": "/gemini-3-6-flash-openai/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "gemini-3-5-flash": {
+    "name": "Gemini 3.5 Flash",
+    "path": "/gemini-3-5-flash-openai/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "gemini-3-1-pro": {
+    "name": "Gemini 3.1 Pro",
+    "path": "/gemini-3.1-pro/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "gemini-3-pro": {
+    "name": "Gemini 3 Pro",
+    "path": "/gemini-3-pro/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "gemini-2-5-pro": {
+    "name": "Gemini 2.5 Pro",
+    "path": "/gemini-2.5-pro/v1/chat/completions",
+    "protocol": "completions",
+    "includeThoughts": true
+  },
+  "grok-4-7": {
+    "name": "Grok 4.7",
+    "path": "/grok/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "structured": true
+  },
+  "grok-4-6": {
+    "name": "Grok 4.6",
+    "path": "/grok/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "structured": true
+  },
+  "grok-4-5": {
+    "name": "Grok 4.5",
+    "path": "/grok/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "structured": true
+  },
+  "grok-4-3": {
+    "name": "Grok 4.3",
+    "path": "/grok/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "structured": true
+  },
+  "kimi-k3-1-pro": {
+    "name": "Kimi K3.1 Pro",
+    "path": "/openai/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "plain": true
+  },
+  "kimi-k3": {
+    "name": "Kimi K3",
+    "path": "/openai/v1/responses",
+    "protocol": "responses",
+    "effort": "low",
+    "plain": true
+  }
 });
 class SafeError extends Error {}
 const modelFor = id => {
@@ -41,16 +282,16 @@ export function buildRequest(id, instructions, input) {
   const model = modelFor(id);
   if (model.protocol === "responses") return {
     url: BASE + model.path,
-    body: id === "deepseek-v4-1-flash"
+    body: model.plain
       ? { model: id, stream: false, reasoning: { effort: model.effort }, instructions, input }
-      : { model: id, stream: false, reasoning: { effort: model.effort }, input: [
+      : { model: id, stream: false, reasoning: { effort: model.effort }, ...(model.structured ? {text:{format:{type:"json_schema",name:"threads_comment",strict:true,schema:{type:"object",properties:{category:{type:"string",enum:["expert","humor","advice","skip"]},comment:{type:"string"},reason:{type:"string"}},required:["category","comment","reason"],additionalProperties:false}}}} : {}), input: [
         { role: "developer", content: [{ type: "input_text", text: instructions }] },
         { role: "user", content: [{ type: "input_text", text: input }] }
       ] }
   };
   if (model.protocol === "completions") return {
     url: BASE + model.path,
-    body: { stream: false, reasoning_effort: model.effort, include_thoughts: false, messages: [
+    body: { stream: false, ...(model.effort ? {reasoning_effort:model.effort}:{}), ...(model.includeThoughts ? {include_thoughts:false}:{}), messages: [
       { role: "system", content: [{ type: "text", text: instructions }] },
       { role: "user", content: [{ type: "text", text: input }] }
     ] }
@@ -78,6 +319,7 @@ function upstreamError(status, data) {
   const code = Number(data?.code) || status;
   if (code === 401 || code === 403) return new SafeError("Kie AI отклонил личный API-ключ или доступ к модели.");
   if (code === 402) return new SafeError("На личном балансе Kie AI недостаточно кредитов.");
+  if (code === 410 || code === 404) return new SafeError("Эта модель сейчас недоступна на Kie AI. Выберите другую модель.");
   if (code === 429) return new SafeError("Достигнут лимит личного API Kie AI. Повторите позже.");
   return new SafeError("Kie AI не смог выполнить запрос. Проверьте модель и баланс.");
 }
@@ -162,7 +404,7 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
       "window.onTelegramAuth=async user=>{try{const r=await fetch('/settings/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:"+JSON.stringify(state)+",user})});const d=await r.json();if(!r.ok)throw Error(d.error);location.reload()}catch(e){document.getElementById('status').textContent=e.message||'Ошибка входа'}};",true);
     }
     return page(res,"FERIXDI — настройки AI","<h1>Персональный API Kie AI</h1><p>Настройки применяются к выбранной лицензии без переустановки расширения. Запросы комментариев отправляются в Kie AI, кредиты списываются с вашего баланса.</p><label>Устройство / лицензия</label><select id='device'></select><label>Модель</label><select id='model'></select><label>API-ключ Kie AI</label><input id='key' type='password' autocomplete='off' maxlength='512' placeholder='Новый ключ или оставьте пустым для сохранённого'><small id='saved'></small><p><a href='https://kie.ai/api-key' target='_blank' rel='noopener noreferrer'>Получить ключ Kie AI</a></p><button id='balance' class='secondary'>Проверить баланс</button><button id='test' class='secondary'>Тест модели (списываются кредиты)</button><button id='save'>Сохранить и включить личный API</button><button id='reset' class='secondary'>Удалить ключ и вернуть стандартный API</button><button id='logout' class='secondary'>Выйти</button><p id='status' role='status'></p>",
-      "const $=id=>document.getElementById(id);let records=[];const status=t=>$('status').textContent=t;async function api(path,body){const r=await fetch('/settings/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(r.status===401){location.reload();throw Error('Войдите заново')}if(!r.ok)throw Error(d.error||'Ошибка');return d}function selected(){return records.find(x=>x.id===$('device').value)}function show(){const d=selected();$('key').value='';$('saved').textContent=d?.model?'Личный API включён, ключ сохранён':'Используется стандартный API';if(d?.model)$('model').value=d.model;else $('model').selectedIndex=0;status('')}async function load(){const d=await api('data');records=d.licenses;$('device').replaceChildren(...records.map(x=>new Option(x.label,x.id)));$('model').replaceChildren(...d.models.map(x=>new Option(x.name,x.id)));show();if(!records.length){for(const id of ['balance','test','save','reset'])$(id).disabled=true;status('Нет активных коммерческих лицензий.')}}$('device').onchange=show;async function action(id,path){const d=selected();if(!d)return;const buttons=['balance','test','save','reset','logout'];for(const b of buttons)$(b).disabled=true;$('device').disabled=true;try{status('Выполняется запрос…');const r=await api(path,{installation:d.id,model:$('model').value,key:$('key').value});if(id==='save'||id==='reset'){await load();status(id==='save'?'Личный API включён':'Стандартный API восстановлен')}else status(id==='balance'?'Баланс: '+r.balance+' кредитов':'Тестовый ответ: '+r.comment)}catch(e){status(e.message)}finally{for(const b of buttons)$(b).disabled=!records.length&&b!=='logout';$('device').disabled=false}}for(const id of ['balance','test','save','reset'])$(id).onclick=()=>action(id,id);$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){status(e.message)}};load().catch(e=>status(e.message));");
+      "const $=id=>document.getElementById(id);let records=[];const status=t=>$('status').textContent=t;async function api(path,body){const r=await fetch('/settings/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(r.status===401){location.reload();throw Error('Войдите заново')}if(!r.ok)throw Error(d.error||'Ошибка');return d}function selected(){return records.find(x=>x.id===$('device').value)}function show(){const d=selected();$('key').value='';$('saved').textContent=d?.model?'Личный API включён, ключ сохранён':'Используется стандартный API';if(d?.model)$('model').value=d.model;else $('model').selectedIndex=0;status('')}async function load(){const d=await api('data');records=d.licenses;$('device').replaceChildren(...records.map(x=>new Option(x.label,x.id)));$('model').replaceChildren(...d.models.map(x=>new Option(x.name,x.id)));show();if(!records.length){for(const id of ['balance','test','save','reset'])$(id).disabled=true;status('Нет активных коммерческих лицензий.')}}$('device').onchange=show;async function action(id,path){const d=selected();if(!d)return;const buttons=['balance','test','save','reset','logout'];for(const b of buttons)$(b).disabled=true;$('device').disabled=true;try{status('Выполняется запрос…');const r=await api(path,{installation:d.id,model:$('model').value,key:$('key').value});if(id==='save'||id==='reset'){await load();status(id==='save'?'Личный API включён':'Стандартный API восстановлен')}else status(id==='balance'?'Баланс: '+r.balance+' кредитов':'Тестовый ответ ('+(r.elapsedMs/1000).toFixed(1)+' сек): '+r.comment)}catch(e){status(e.message)}finally{for(const b of buttons)$(b).disabled=!records.length&&b!=='logout';$('device').disabled=false}}for(const id of ['balance','test','save','reset'])$(id).onclick=()=>action(id,id);$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){status(e.message)}};load().catch(e=>status(e.message));");
   });
   app.post("/settings/login", guard, safe(async (req,res) => {
     const state = req.body?.state;
@@ -201,11 +443,12 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
   app.post("/settings/balance",guard,signed,safe(async(req,res)=>{const {key}=await credentials(req);res.json({balance:await credits(key)});}));
   app.post("/settings/test",guard,signed,safe(async(req,res)=>{
     const {key,model}=await credentials(req);
+    const started=Date.now();
     const raw=await generate(model,key,'Верни только JSON {"category":"advice","comment":"текст"} на русском, максимум 150 символов. Без ссылок.','Публикация: Как организовать рабочий день фрилансера?');
     let parsed;
     try {parsed=JSON.parse(raw.replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,""));} catch {throw new SafeError("Модель не вернула корректный JSON.");}
     if (!["expert","humor","advice"].includes(parsed?.category)||typeof parsed.comment!=="string"||!parsed.comment.trim()||parsed.comment.length>150||/https?:|www\.|@/i.test(parsed.comment)) throw new SafeError("Ответ не соответствует тестовому формату.");
-    res.json({comment:parsed.comment});
+    res.json({comment:parsed.comment,elapsedMs:Date.now()-started});
   }));
   app.post("/settings/save",guard,signed,safe(async(req,res)=>{
     const {id,model,key}=await credentials(req);
