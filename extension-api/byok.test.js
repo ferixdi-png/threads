@@ -11,6 +11,7 @@ test("all model requests keep instructions and a fixed Kie endpoint", () => {
     assert.match(JSON.stringify(request.body), /INSTRUCTIONS/);
     assert.match(JSON.stringify(request.body), /POST/);
   }
+  assert.equal(Object.keys(MODELS).length,39);
   assert.throws(() => buildRequest("constructor", "", ""));
 });
 test("response adapters ignore thinking and normalize text", () => {
@@ -52,4 +53,11 @@ test("external URLs rejected before any API call", async () => {
   let calls=0;
   await assert.rejects(kieRequest("https://example.com","mock-secret",{},async()=>{calls++;}));
   assert.equal(calls,0);
+});
+
+test("every registry model normalizes its own protocol",()=>{
+  for(const [id,m] of Object.entries(MODELS)){
+    const sample=m.protocol==="responses"?{status:"completed",output:[{type:"message",role:"assistant",content:[{type:"output_text",text:"OK"}]}]}:m.protocol==="completions"?{choices:[{finish_reason:"stop",message:{content:"OK"}}]}:{stop_reason:"end_turn",content:[{type:"text",text:"OK"}]};
+    assert.equal(extractText(id,sample),"OK",id);
+  }
 });
