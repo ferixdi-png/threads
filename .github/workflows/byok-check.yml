@@ -1,0 +1,25 @@
+name: BYOK regression checks
+on:
+  push:
+    branches: [feature/kie-byok-20261204]
+    paths: ['extension-api/**', '.github/workflows/byok-check.yml']
+  pull_request:
+    branches: [feature/threads-extension-api-20261108]
+    paths: ['extension-api/**', '.github/workflows/byok-check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: extension-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node --check server.js && node --check byok.js
+      - run: node --test byok.test.js
