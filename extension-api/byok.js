@@ -171,21 +171,9 @@ export const MODELS = Object.freeze({
     "effort": "low",
     "includeThoughts": true
   },
-  "gemini-3-7-flash": {
-    "name": "Gemini 3.7 Flash",
-    "path": "/gemini-3-7-flash-openai/v1/chat/completions",
-    "protocol": "completions",
-    "includeThoughts": true
-  },
   "gemini-3-6-flash": {
     "name": "Gemini 3.6 Flash",
     "path": "/gemini-3-6-flash-openai/v1/chat/completions",
-    "protocol": "completions",
-    "includeThoughts": true
-  },
-  "gemini-3-5-flash": {
-    "name": "Gemini 3.5 Flash",
-    "path": "/gemini-3-5-flash-openai/v1/chat/completions",
     "protocol": "completions",
     "includeThoughts": true
   },
@@ -296,7 +284,7 @@ export function buildRequest(id, instructions, input) {
       { role: "user", content: [{ type: "text", text: input }] }
     ] }
   };
-  return { url: BASE + model.path, body: { model: id, stream: false, thinkingFlag: false, max_tokens: 1024, system: instructions, messages: [{ role: "user", content: input }] } };
+  return { url: BASE + model.path, body: { model: id, stream: false, ...(id === "claude-haiku-4-5" ? {} : {thinkingFlag:false}), max_tokens: 1024, system: instructions, messages: [{ role: "user", content: input }] } };
 }
 export function extractText(id, data) {
   const { protocol } = modelFor(id);
