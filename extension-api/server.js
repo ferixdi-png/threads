@@ -7,6 +7,7 @@ import pg from "pg";
 import crypto from "node:crypto";
 import { installLicenseBot } from "./license-bot.js";
 import { installTelegramAI } from "./telegram-ai.js";
+import { installByok } from "./byok.js";
 
 const { Pool } = pg;
 const app = express();
@@ -97,7 +98,8 @@ app.use((req, res, next) => {
         origin.startsWith("chrome-extension://") ||
         origin === "https://www.threads.com" ||
         origin === "https://threads.com" ||
-        isTelegramAuthCallback
+        isTelegramAuthCallback ||
+        (origin === PUBLIC_API_URL && req.path.startsWith("/settings/"))
       ) return callback(null, true);
       return callback(new Error("Origin not allowed"));
     }
@@ -218,6 +220,7 @@ async function initDb() {
       [oldCommercialCodeHash]
     );
 
+    await byok.init(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -307,6 +310,8 @@ const auth = async (req, res, next) => {
     return res.status(401).json({ error: "Требуется действующая лицензия" });
   }
 };
+
+const byok = installByok({ app, pool, validTelegramLogin, telegramBotUsername: TELEGRAM_BOT_USERNAME, publicUrl: PUBLIC_API_URL });
 
 app.get("/", (_req, res) => {
   res.json({ ok: true, service: "FERIXDI Threads API" });
@@ -993,13 +998,7 @@ app.post("/api/generate", auth, async (req, res) => {
   }
 
   try {
-    const response = await fetchKieWithRetry(KIE_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${KIE_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
+    const payload = {
         model: MODEL,
         stream: false,
         reasoning: { effort: "none" },
@@ -1022,7 +1021,15 @@ app.post("/api/generate", auth, async (req, res) => {
             ? `\n\nРАЗРЕШЁННЫЕ ССЫЛКИ ВЛАДЕЛЬЦА:\n${socialLinks.map(link => "- " + link.name + ": " + link.url + " | условие: " + link.condition).join("\n")}\nИспользуй URL только при полном смысловом совпадении с условием. Не добавляй больше одной ссылки в комментарий.`
             : "\n\nРАЗРЕШЁННЫХ ССЫЛОК НЕТ. Не добавляй URL."),
         input: `Оцени публикацию Threads и подготовь комментарий:\n\n${postText}`
-      }),
+    };
+    const personalResponse = req.plan === "full" ? await byok.generate(req.installationHash, payload) : null;
+    const response = personalResponse || await fetchKieWithRetry(KIE_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${KIE_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload),
       timeoutMs: 90_000
     });
 
