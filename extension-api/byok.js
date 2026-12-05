@@ -339,6 +339,9 @@ async function generate(id, key, instructions, input) {
 const ACTIVE = "l.revoked = FALSE AND l.revoked_at IS NULL AND p.enabled = TRUE AND p.revoked_at IS NULL AND p.plan = 'commercial' AND (l.expires_at IS NULL OR l.expires_at > NOW())";
 const cookieValue = (req, name) => (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(name + "="))?.slice(name.length + 1) || "";
 const cookieOpts = { httpOnly: true, secure: true, sameSite: "strict", path: "/settings" };
+const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_MAX_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function page(res, title, html, script, telegram = false) {
   const nonce = random();
@@ -362,8 +365,25 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
     try {
       if (!enabled) return null;
       const claims = jwt.verify(cookieValue(req, "ferixdi_byok"), signingKey, { algorithms: ["HS256"], audience: "ferixdi-byok" });
-      return /^[a-f0-9]{64}$/.test(claims.sub) ? claims.sub : null;
+      const now = Math.floor(Date.now() / 1000);
+      const authAt = claims.authAt ?? claims.iat; // existing 30-minute cookies remain valid until expiry
+      if (!/^[a-f0-9]{64}$/.test(claims.sub) || !Number.isInteger(authAt) ||
+          authAt > now || now - authAt >= SESSION_MAX_SECONDS || !Number.isInteger(claims.exp)) return null;
+      return {telegram: claims.sub, authAt, exp: claims.exp};
     } catch { return null; }
+  };
+  const issueSession = (res, telegram, authAt) => {
+    const now = Math.floor(Date.now() / 1000);
+    const ttl = Math.min(SESSION_IDLE_SECONDS, authAt + SESSION_MAX_SECONDS - now);
+    if (ttl > 0) res.cookie("ferixdi_byok", jwt.sign({sub:telegram,authAt}, signingKey,
+      {algorithm:"HS256",audience:"ferixdi-byok",expiresIn:ttl}), {...cookieOpts,maxAge:ttl*1000});
+  };
+  const refreshSession = (res, claims) => {
+    const now = Math.floor(Date.now()/1000);
+    const target = Math.min(now + SESSION_IDLE_SECONDS, claims.authAt + SESSION_MAX_SECONDS);
+    if (target - claims.exp >= SESSION_REFRESH_SECONDS || (claims.exp - now < SESSION_REFRESH_SECONDS && target > claims.exp)) {
+      issueSession(res, claims.telegram, claims.authAt);
+    }
   };
   const guard = (req, res, next) => {
     if (!enabled) return res.status(503).json({error:"Личный API пока отключён."});
@@ -371,8 +391,10 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
     return next();
   };
   const signed = (req,res,next) => {
-    req.byokUser = session(req);
-    if (!req.byokUser) return res.status(401).json({error:"Войдите через Telegram заново."});
+    const claims = session(req);
+    if (!claims) return res.status(401).json({error:"Войдите через Telegram заново."});
+    req.byokUser = claims.telegram;
+    if (req.path !== "/settings/logout") refreshSession(res,claims);
     next();
   };
   const safe = fn => async (req,res) => {
@@ -385,14 +407,81 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
   app.use("/settings", rateLimit({windowMs:60000,limit:60,standardHeaders:"draft-7",legacyHeaders:false}), (req,res,next)=>{res.set("Cache-Control","no-store");next();});
   app.get("/settings", (req,res) => {
     if (!enabled) return res.status(503).type("text").send("Персональный API пока отключён.");
-    if (!session(req)) {
+    const claims = session(req);
+    if (!claims) {
       const state = random();
       res.cookie("ferixdi_byok_state", state, {...cookieOpts,maxAge:600000});
       return page(res,"FERIXDI — вход","<h1>Персональный API Kie AI</h1><p>Войдите через тот же Telegram-аккаунт, которым активировали коммерческую лицензию.</p><script nonce='__NONCE__' async src='https://telegram.org/js/telegram-widget.js?22' data-telegram-login='"+esc(telegramBotUsername)+"' data-size='large' data-userpic='false' data-onauth='onTelegramAuth(user)'></script><p id='status'></p>",
       "window.onTelegramAuth=async user=>{try{const r=await fetch('/settings/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:"+JSON.stringify(state)+",user})});const d=await r.json();if(!r.ok)throw Error(d.error);location.reload()}catch(e){document.getElementById('status').textContent=e.message||'Ошибка входа'}};",true);
     }
-    return page(res,"FERIXDI — настройки AI","<h1>Персональный API Kie AI</h1><p>Настройки применяются к выбранной лицензии без переустановки расширения. Запросы комментариев отправляются в Kie AI, кредиты списываются с вашего баланса.</p><label>Устройство / лицензия</label><select id='device'></select><label>Модель</label><select id='model'></select><label>API-ключ Kie AI</label><input id='key' type='password' autocomplete='off' maxlength='512' placeholder='Новый ключ или оставьте пустым для сохранённого'><small id='saved'></small><p><a href='https://kie.ai/api-key' target='_blank' rel='noopener noreferrer'>Получить ключ Kie AI</a></p><button id='balance' class='secondary'>Проверить баланс</button><button id='test' class='secondary'>Тест модели (списываются кредиты)</button><button id='save'>Сохранить и включить личный API</button><button id='reset' class='secondary'>Удалить ключ и вернуть стандартный API</button><button id='logout' class='secondary'>Выйти</button><p id='status' role='status'></p>",
-      "const $=id=>document.getElementById(id);let records=[];const status=t=>$('status').textContent=t;async function api(path,body){const r=await fetch('/settings/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(r.status===401){location.reload();throw Error('Войдите заново')}if(!r.ok)throw Error(d.error||'Ошибка');return d}function selected(){return records.find(x=>x.id===$('device').value)}function show(){const d=selected();$('key').value='';$('saved').textContent=d?.model?'Личный API включён, ключ сохранён':'Используется стандартный API';if(d?.model)$('model').value=d.model;else $('model').selectedIndex=0;status('')}async function load(){const d=await api('data');records=d.licenses;$('device').replaceChildren(...records.map(x=>new Option(x.label,x.id)));$('model').replaceChildren(...d.models.map(x=>new Option(x.name,x.id)));show();if(!records.length){for(const id of ['balance','test','save','reset'])$(id).disabled=true;status('Нет активных коммерческих лицензий.')}}$('device').onchange=show;async function action(id,path){const d=selected();if(!d)return;const buttons=['balance','test','save','reset','logout'];for(const b of buttons)$(b).disabled=true;$('device').disabled=true;try{status('Выполняется запрос…');const r=await api(path,{installation:d.id,model:$('model').value,key:$('key').value});if(id==='save'||id==='reset'){await load();status(id==='save'?'Личный API включён':'Стандартный API восстановлен')}else status(id==='balance'?'Баланс: '+r.balance+' кредитов':'Тестовый ответ ('+(r.elapsedMs/1000).toFixed(1)+' сек): '+r.comment)}catch(e){status(e.message)}finally{for(const b of buttons)$(b).disabled=!records.length&&b!=='logout';$('device').disabled=false}}for(const id of ['balance','test','save','reset'])$(id).onclick=()=>action(id,id);$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){status(e.message)}};load().catch(e=>status(e.message));");
+    refreshSession(res,claims);
+    return page(res,"FERIXDI — настройки AI","<h1>Персональный API Kie AI</h1><p>Настройки применяются к выбранной лицензии без переустановки расширения. Когда личный API включён, запросы комментариев отправляются в Kie AI за ваш счёт.</p><p>После сохранения вкладку можно закрыть: даже выход из Telegram на этом сайте не отключает API. Авторизация действует до 7 дней без активности (не более 30 дней с момента входа).</p><label>Устройство / лицензия</label><select id='device'></select><label>Модель</label><select id='model'></select><label>API-ключ Kie AI</label><input id='key' type='password' autocomplete='off' maxlength='512' placeholder='Новый ключ или оставьте пустым для сохранённого'><small id='saved'></small><section style='margin-top:20px;padding:14px;border:1px solid #34404a;border-radius:9px'><strong>Работа личного API</strong><p id='stats' style='white-space:pre-wrap' aria-live='polite'>Загрузка…</p><small>Статистика запросов расширения с момента обновления. Успех означает получение текста от модели, а не публикацию комментария. Тест модели и проверка баланса здесь не учитываются. Фактическое списание — в Kie AI.</small><button id='refresh' class='secondary'>Обновить статистику</button></section><p><a href='https://kie.ai/api-key' target='_blank' rel='noopener noreferrer'>Получить ключ Kie AI</a></p><button id='balance' class='secondary'>Проверить баланс</button><button id='test' class='secondary'>Тест модели (списываются кредиты)</button><button id='save'>Сохранить и включить личный API</button><button id='reset' class='secondary'>Удалить ключ и вернуть стандартный API</button><button id='logout' class='secondary'>Выйти</button><p id='status' role='status'></p>",
+      `const $=id=>document.getElementById(id);
+let records=[], models=[];
+const buttons=['balance','test','save','reset','refresh','logout'];
+const status=t=>$('status').textContent=t;
+async function api(path,body){
+  const r=await fetch('/settings/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(r.status===401){location.reload();throw Error('Войдите заново')}
+  if(!r.ok)throw Error(d.error||'Ошибка');return d
+}
+function selected(){return records.find(x=>x.id===$('device').value)}
+function name(id){return models.find(m=>m.id===id)?.name||id||'—'}
+function date(value){return value?new Date(value).toLocaleString('ru-RU'):'—'}
+function renderStats(){
+ const d=selected();const st=d?.stats;
+ $('saved').textContent=d?.model?'Личный API включён: '+name(d.model)+' (ключ сохранён)':'Используется стандартный API';
+ $('stats').textContent=!d?'Нет активной лицензии':[
+ 'Сохранённая модель: '+name(d.model),
+ 'Завершённых попыток: '+(st?.total||0),
+ 'Ответов от модели: '+(st?.success||0),
+ 'Ошибок: '+(st?.errors||0),
+ 'Последняя попытка: '+date(st?.lastAttempt),
+ 'Модель последнего запроса: '+name(st?.lastModel),
+ 'Последний результат: '+(st?.lastResult==='ok'?'Ответ получен':st?.lastResult==='error'?'Ошибка':'—'),
+ 'Последний успешный ответ: '+date(st?.lastSuccess),
+ 'Модель последнего успешного ответа: '+name(st?.lastSuccessModel)
+ ].join('\\n');
+}
+function show(){
+ const d=selected();$('key').value='';
+ if(d?.model)$('model').value=d.model;else $('model').selectedIndex=0;
+ renderStats();status('')
+}
+function busy(value){for(const b of buttons)$(b).disabled=value||(!records.length&&b!=='logout');$('device').disabled=value;$('model').disabled=value;$('key').disabled=value}
+async function load(){
+ const prev=$('device').value;const d=await api('data');records=d.licenses;models=d.models;
+ $('device').replaceChildren(...records.map(x=>new Option(x.label,x.id)));
+ $('model').replaceChildren(...models.map(x=>new Option(x.name,x.id)));
+ if(records.some(x=>x.id===prev))$('device').value=prev;show();busy(false);
+ if(!records.length)status('Нет активных коммерческих лицензий.')
+}
+async function refreshStats(){
+ const previous=selected()?.id;const d=await api('data');
+ // Never overwrite typed keys or model choices; a full reload is needed if licenses changed.
+ if(JSON.stringify(d.licenses.map(x=>x.id))!==JSON.stringify(records.map(x=>x.id))){
+  throw Error('Список лицензий изменился. Обновите страницу.')
+ }
+ records=d.licenses;models=d.models;if(selected()?.id===previous)renderStats()
+}
+$('device').onchange=show;
+async function action(id){
+ const d=selected();if(!d)return;busy(true);
+ try{
+  status('Выполняется запрос…');
+  if(id==='refresh'){await refreshStats();status('Статистика обновлена');return}
+  const r=await api(id,{installation:d.id,model:$('model').value,key:$('key').value});
+  if(id==='save'||id==='reset'){await load();status(id==='save'?'Личный API включён. Вкладку можно закрыть.':'Стандартный API восстановлен')}
+  else if(id==='balance'){
+   status('Баланс: '+r.balance+' кредитов');
+   try{await refreshStats()}catch(e){status('Баланс: '+r.balance+' кредитов. Статистика: '+e.message)}
+  }else status('Тестовый ответ ('+(r.elapsedMs/1000).toFixed(1)+' сек): '+r.comment)
+ }catch(e){status(e.message)}finally{busy(false)}
+}
+for(const id of ['balance','test','save','reset','refresh'])$(id).onclick=()=>action(id);
+$('logout').onclick=async()=>{busy(true);try{await api('logout',{});location.reload()}catch(e){status(e.message);busy(false)}};
+busy(true);load().catch(e=>{status(e.message);busy(false)});`);
   });
   app.post("/settings/login", guard, safe(async (req,res) => {
     const state = req.body?.state;
@@ -405,12 +494,12 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
     const used = await pool.query("INSERT INTO byok_login_replay(auth_hash,expires_at) VALUES($1,NOW()+INTERVAL '11 minutes') ON CONFLICT DO NOTHING RETURNING auth_hash",[hash(String(user.hash).toLowerCase())]);
     if (!used.rowCount) throw new SafeError("Подтверждение уже использовано. Повторите вход.");
     res.clearCookie("ferixdi_byok_state",cookieOpts);
-    res.cookie("ferixdi_byok",jwt.sign({sub:telegram},signingKey,{algorithm:"HS256",audience:"ferixdi-byok",expiresIn:"30m"}),{...cookieOpts,maxAge:1800000});
+    issueSession(res,telegram,Math.floor(Date.now()/1000));
     res.json({ok:true});
   }));
   app.get("/settings/data", guard, signed, safe(async(req,res)=>{
-    const rows = await pool.query("SELECT l.installation_hash,l.activated_at,s.model_id FROM licenses l JOIN promo_codes p ON p.code_hash=l.promo_code_hash LEFT JOIN byok_settings s ON s.installation_hash=l.installation_hash AND s.telegram_user_hash=l.telegram_user_hash WHERE l.telegram_user_hash=$1 AND "+ACTIVE+" ORDER BY l.activated_at DESC",[req.byokUser]);
-    res.json({licenses:rows.rows.map(x=>({id:x.installation_hash,label:"Лицензия …"+x.installation_hash.slice(-8)+" ("+new Date(x.activated_at).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"})+")",model:x.model_id||null})),models:Object.entries(MODELS).map(([id,m])=>({id,name:m.name}))});
+    const rows = await pool.query("SELECT l.installation_hash,l.activated_at,s.model_id,u.success_count,u.error_count,u.last_attempt_at,u.last_model_id,u.last_result,u.last_success_at,u.last_success_model_id FROM licenses l JOIN promo_codes p ON p.code_hash=l.promo_code_hash LEFT JOIN byok_settings s ON s.installation_hash=l.installation_hash AND s.telegram_user_hash=l.telegram_user_hash LEFT JOIN byok_usage u ON u.installation_hash=l.installation_hash AND u.telegram_user_hash=l.telegram_user_hash WHERE l.telegram_user_hash=$1 AND "+ACTIVE+" ORDER BY l.activated_at DESC",[req.byokUser]);
+    res.json({licenses:rows.rows.map(x=>({id:x.installation_hash,label:"Лицензия …"+x.installation_hash.slice(-8)+" ("+new Date(x.activated_at).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"})+")",model:x.model_id||null,stats:{total:Number(x.success_count||0)+Number(x.error_count||0),success:Number(x.success_count||0),errors:Number(x.error_count||0),lastAttempt:x.last_attempt_at||null,lastModel:x.last_model_id||null,lastResult:x.last_result||null,lastSuccess:x.last_success_at||null,lastSuccessModel:x.last_success_model_id||null}})),models:Object.entries(MODELS).map(([id,m])=>({id,name:m.name}))});
   }));
   app.post("/settings/logout", guard, signed, (req,res)=>{res.clearCookie("ferixdi_byok",cookieOpts);res.json({ok:true});});
   const credentials = async req => {
@@ -454,18 +543,41 @@ export function installByok({ app, pool, validTelegramLogin, telegramBotUsername
     await pool.query("DELETE FROM byok_settings WHERE installation_hash=$1 AND telegram_user_hash=$2",[id,req.byokUser]);
     res.json({ok:true});
   }));
+  // Only aggregate metadata, no keys, prompts, comments, or upstream error bodies.
+  const track = async (installation,row,ok) => {
+    try {
+      await pool.query({text:`INSERT INTO byok_usage(installation_hash,telegram_user_hash,success_count,error_count,last_attempt_at,last_model_id,last_result,last_success_at,last_success_model_id)
+        VALUES($1,$2,$3::bigint,$4::bigint,NOW(),$5::text,$6,CASE WHEN $3::bigint=1 THEN NOW() ELSE NULL END,CASE WHEN $3::bigint=1 THEN $5::text ELSE NULL END)
+        ON CONFLICT(installation_hash,telegram_user_hash) DO UPDATE SET
+        success_count=byok_usage.success_count+EXCLUDED.success_count,
+        error_count=byok_usage.error_count+EXCLUDED.error_count,
+        last_attempt_at=EXCLUDED.last_attempt_at,last_model_id=EXCLUDED.last_model_id,last_result=EXCLUDED.last_result,
+        last_success_at=COALESCE(EXCLUDED.last_success_at,byok_usage.last_success_at),
+        last_success_model_id=COALESCE(EXCLUDED.last_success_model_id,byok_usage.last_success_model_id)`,
+        values:[installation,row.telegram_user_hash,ok?1:0,ok?0:1,row.model_id,ok?"ok":"error"], query_timeout:2000});
+    } catch { console.warn("BYOK usage statistics write failed"); }
+  };
   return {
     async init(client) {
       await client.query("CREATE TABLE IF NOT EXISTS byok_settings (installation_hash TEXT PRIMARY KEY REFERENCES licenses(installation_hash) ON DELETE CASCADE, telegram_user_hash TEXT NOT NULL, model_id TEXT NOT NULL, encrypted_key TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+      await client.query("CREATE TABLE IF NOT EXISTS byok_usage (installation_hash TEXT NOT NULL REFERENCES licenses(installation_hash) ON DELETE CASCADE, telegram_user_hash TEXT NOT NULL, success_count BIGINT NOT NULL DEFAULT 0, error_count BIGINT NOT NULL DEFAULT 0, last_attempt_at TIMESTAMPTZ, last_model_id TEXT, last_result TEXT, last_success_at TIMESTAMPTZ, last_success_model_id TEXT, PRIMARY KEY(installation_hash,telegram_user_hash))");
       await client.query("CREATE TABLE IF NOT EXISTS byok_login_replay (auth_hash TEXT PRIMARY KEY, expires_at TIMESTAMPTZ NOT NULL)");
     },
     async generate(installation, payload) {
       const row=(await pool.query("SELECT s.encrypted_key,s.model_id,s.telegram_user_hash FROM byok_settings s JOIN licenses l ON l.installation_hash=s.installation_hash AND l.telegram_user_hash=s.telegram_user_hash WHERE s.installation_hash=$1",[installation])).rows[0];
       if (!row) return null;
       if (!enabled) throw new SafeError("Личный API временно отключён. Стандартный API автоматически не используется.");
-      const key=unseal(row.encrypted_key,secret,ownerOf(installation,row.telegram_user_hash));
-      const raw=await generate(row.model_id,key,payload.instructions,payload.input);
+      let raw;
+      try {
+        const key=unseal(row.encrypted_key,secret,ownerOf(installation,row.telegram_user_hash));
+        raw=await generate(row.model_id,key,payload.instructions,payload.input);
+      } catch (e) {
+        await track(installation,row,false);
+        throw e;
+      }
+      await track(installation,row,true);
       return new Response(JSON.stringify({output:[{type:"message",content:[{type:"output_text",text:raw}]}]}),{status:200,headers:{"Content-Type":"application/json"}});
     }
   };
 }
+
