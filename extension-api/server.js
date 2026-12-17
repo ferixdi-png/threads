@@ -120,6 +120,12 @@ const sha = value =>
   crypto.createHash("sha256").update(String(value)).digest("hex");
 
 const LICENSE_ADMIN_KEY = process.env.LICENSE_ADMIN_KEY || "";
+const THREADSLAB_CODE_HASH = sha("threadslab");
+const DEFAULT_TEST_DAILY_LIMIT = 20;
+const THREADSLAB_DAILY_LIMIT = 30;
+
+const testDailyLimitFor = (promoCodeHash) =>
+  promoCodeHash === THREADSLAB_CODE_HASH ? THREADSLAB_DAILY_LIMIT : DEFAULT_TEST_DAILY_LIMIT;
 
 async function initDb() {
   const client = await pool.connect();
@@ -207,6 +213,14 @@ async function initDb() {
        SET plan = 'test'`,
       [testCodeHash, secondTestCodeHash]
     );
+    // Partner trial: same 24-hour test plan, with a separate daily quota.
+    // Do not reactivate this code automatically if it is later revoked.
+    await client.query(
+      `INSERT INTO promo_codes(code_hash, duration_hours, enabled, plan, revoked_at)
+       VALUES($1, 24, TRUE, 'test', NULL)
+       ON CONFLICT(code_hash) DO NOTHING`,
+      [THREADSLAB_CODE_HASH]
+    );
     // Existing test expiration dates are preserved.
 
     // Старый коммерческий код и все выданные по нему лицензии отзываются.
@@ -235,7 +249,7 @@ const auth = async (req, res, next) => {
     const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     const claims = jwt.verify(token, JWT_SECRET);
     const result = await pool.query(
-      `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, p.plan, p.enabled
+      `SELECT l.expires_at, l.revoked, l.revoked_at, l.device_public_key, l.promo_code_hash, p.plan, p.enabled
        FROM licenses l
        JOIN promo_codes p ON p.code_hash = l.promo_code_hash
        WHERE l.installation_hash = $1`,
@@ -305,6 +319,7 @@ const auth = async (req, res, next) => {
     req.licenseExpiresAt = license.expires_at;
     req.installationHash = claims.sub;
     req.plan = plan === "test" ? "test" : "full";
+    if (req.plan === "test") req.testDailyLimit = testDailyLimitFor(license.promo_code_hash);
     return next();
   } catch {
     return res.status(401).json({ error: "Требуется действующая лицензия" });
@@ -362,9 +377,9 @@ app.get("/api/license/status", auth, async (req, res) => {
     return res.json({
       plan: "test",
       expiresAt: req.licenseExpiresAt,
-      dailyLimit: 20,
+      dailyLimit: req.testDailyLimit,
       used,
-      remaining: Math.max(0, 20 - used),
+      remaining: Math.max(0, req.testDailyLimit - used),
       minIntervalSeconds: 180,
       waitSeconds
     });
@@ -976,9 +991,9 @@ app.post("/api/generate", auth, async (req, res) => {
       );
       const row = usage.rows[0] || { replies_count: 0, last_reply_at: null };
       const used = Number(row.replies_count) || 0;
-      if (used >= 20) {
+      if (used >= req.testDailyLimit) {
         return res.status(429).json({
-          error: "Бесплатный тестовый доступ: лимит 20 ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними."
+          error: `Бесплатный тестовый доступ: лимит ${req.testDailyLimit} ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними.`
         });
       }
       if (row.last_reply_at) {
@@ -1154,10 +1169,10 @@ app.post("/api/generate", auth, async (req, res) => {
          SET replies_count = replies_count + 1, last_reply_at = NOW()
          WHERE installation_hash = $1
            AND usage_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date
-           AND replies_count < 20
+           AND replies_count < $2
            AND (last_reply_at IS NULL OR last_reply_at <= NOW() - INTERVAL '3 minutes')
          RETURNING replies_count`,
-        [req.installationHash]
+        [req.installationHash, req.testDailyLimit]
       );
 
       if (!updated.rowCount) {
@@ -1171,16 +1186,16 @@ app.post("/api/generate", auth, async (req, res) => {
           ? Math.max(0, Math.ceil((new Date(row.last_reply_at).getTime() + 180000 - Date.now()) / 1000))
           : 0;
         return res.status(429).json({
-          error: used >= 20
-            ? "Бесплатный тестовый доступ: лимит 20 ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними."
+          error: used >= req.testDailyLimit
+            ? `Бесплатный тестовый доступ: лимит ${req.testDailyLimit} ответов в сутки исчерпан. Полный доступ FERIXDI работает без внутренних лимитов на количество ответов в сутки и интервал между ними.`
             : "Бесплатный тестовый доступ: соблюдайте интервал 3 минуты между ответами. Повторите через " + waitSeconds + " сек."
         });
       }
       usage = {
         plan: "test",
-        dailyLimit: 20,
+        dailyLimit: req.testDailyLimit,
         used: Number(updated.rows[0].replies_count),
-        remaining: Math.max(0, 20 - Number(updated.rows[0].replies_count)),
+        remaining: Math.max(0, req.testDailyLimit - Number(updated.rows[0].replies_count)),
         minIntervalSeconds: 180
       };
     } else if (req.plan === "full") {
