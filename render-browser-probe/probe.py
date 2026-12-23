@@ -1,5 +1,5 @@
 """FERIXDI: extension installation probe and optional interactive login session."""
-import json, os, threading, tempfile, time
+import json, os, threading, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
@@ -21,8 +21,11 @@ def run_browser(interactive=False):
                     profile, channel="chromium", headless=not interactive,
                     args=["--disable-extensions-except=/app/extension",
                           "--load-extension=/app/extension",
-                          "--disable-dev-shm-usage", "--window-size=960,720"],
-                    viewport=None if interactive else {"width": 960, "height": 720},
+                          "--disable-dev-shm-usage", "--window-size=800,600",
+                          "--window-position=0,0", "--force-device-scale-factor=1",
+                          "--renderer-process-limit=2", "--disable-gpu",
+                          "--disable-background-networking", "--disable-component-update"],
+                    viewport=None if interactive else {"width": 800, "height": 600},
                     accept_downloads=False, timeout=35000)
                 try:
                     worker = (context.service_workers[0] if context.service_workers
@@ -48,7 +51,7 @@ def run_browser(interactive=False):
                     if interactive:
                         # No credentials, screenshots, page contents, or session state are read.
                         while context.pages:
-                            time.sleep(1)
+                            context.pages[0].wait_for_timeout(1000)
                 finally:
                     context.close()
     except Exception as exc:
