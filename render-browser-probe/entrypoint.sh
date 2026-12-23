@@ -9,7 +9,9 @@ if [[ ${#BROWSER_ACCESS_PASSWORD} -lt 24 || ${#BROWSER_ACCESS_PASSWORD} -gt 64 ]
   echo "Remote desktop disabled: choose a separate random 24-64 character access password."
   exit 1
 fi
-export BROWSER_ACCESS_HASH="$(caddy hash-password --plaintext "$BROWSER_ACCESS_PASSWORD")"
+BROWSER_ACCESS_HASH="$(caddy hash-password --plaintext "$BROWSER_ACCESS_PASSWORD")"
+[[ -n "$BROWSER_ACCESS_HASH" ]]
+export BROWSER_ACCESS_HASH
 VNC_PASSFILE="$(mktemp)"
 x11vnc -storepasswd "${BROWSER_ACCESS_PASSWORD:0:8}" "$VNC_PASSFILE" >/dev/null 2>&1
 chmod 600 "$VNC_PASSFILE"
