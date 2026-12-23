@@ -1,12 +1,11 @@
-"""One-shot, unauthenticated browser connectivity test. No account data."""
-import json
-import os
-import threading
+"""FERIXDI: extension installation probe and optional interactive login session."""
+import json, os, threading, tempfile, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
-state = {"stage": "starting", "authenticated": False, "publishing": False}
+state = {"stage": "starting", "authenticated": False, "publishing": False,
+         "interactive": False}
 lock = threading.Lock()
 
 def update(**fields):
@@ -14,28 +13,44 @@ def update(**fields):
         state.update(fields)
         print(json.dumps(state), flush=True)
 
-def probe():
+def run_browser(interactive=False):
     try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, timeout=25000)
-            try:
-                update(stage="chromium_ready")
-                context = browser.new_context(accept_downloads=False)
+        with tempfile.TemporaryDirectory(prefix="ferixdi-profile-") as profile:
+            with sync_playwright() as pw:
+                context = pw.chromium.launch_persistent_context(
+                    profile, channel="chromium", headless=not interactive,
+                    args=["--disable-extensions-except=/app/extension",
+                          "--load-extension=/app/extension",
+                          "--disable-dev-shm-usage", "--window-size=960,720"],
+                    viewport=None if interactive else {"width": 960, "height": 720},
+                    accept_downloads=False, timeout=35000)
                 try:
-                    page = context.new_page()
+                    worker = (context.service_workers[0] if context.service_workers
+                              else context.wait_for_event("serviceworker", timeout=20000))
+                    info = worker.evaluate("""async () => {
+                      const d = await chrome.storage.local.get({enabled:false,automationRunning:false});
+                      return {version:chrome.runtime.getManifest().version,
+                              stopped:!d.enabled && !d.automationRunning};
+                    }""")
+                    if not info["stopped"]:
+                        update(stage="unexpected_extension_state")
+                        return
+                    update(stage="extension_loaded", extension_version=info["version"],
+                           automation_stopped=True, interactive=interactive)
+                    page = context.pages[0] if context.pages else context.new_page()
                     response = page.goto("https://www.threads.com/login",
                                          wait_until="domcontentloaded", timeout=45000)
                     host = urlsplit(page.url).hostname or ""
-                    status = response.status if response else None
-                    visible_password = page.locator('input[type="password"]:visible').count() > 0
-                    update(stage="navigation_complete", http_status=status,
-                           threads_host=host in ("threads.com", "www.threads.com",
-                                                  "threads.net", "www.threads.net"),
-                           password_field_visible=visible_password)
+                    update(stage="navigation_complete",
+                           http_status=response.status if response else None,
+                           threads_host=host in ("threads.com","www.threads.com",
+                                                 "threads.net","www.threads.net"))
+                    if interactive:
+                        # No credentials, screenshots, page contents, or session state are read.
+                        while context.pages:
+                            time.sleep(1)
                 finally:
                     context.close()
-            finally:
-                browser.close()
     except Exception as exc:
         update(stage="probe_failed", error_type=type(exc).__name__)
 
@@ -56,11 +71,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-
     def log_message(self, *args):
         pass
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "10000"))), Handler)
-    threading.Thread(target=probe, daemon=True).start()
-    server.serve_forever()
+    if os.getenv("INTERACTIVE_BROWSER") == "1":
+        run_browser(True)
+    else:
+        server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT","10000"))), Handler)
+        threading.Thread(target=run_browser, daemon=True).start()
+        server.serve_forever()

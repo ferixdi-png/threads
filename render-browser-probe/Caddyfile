@@ -1,0 +1,24 @@
+{
+    admin off
+    auto_https off
+}
+http://:{$PORT} {
+    handle /healthz {
+        respond "ok" 200
+    }
+    handle {
+        basic_auth {
+            ferixdi {env.BROWSER_ACCESS_HASH}
+        }
+        header {
+            Cache-Control "no-store"
+            X-Frame-Options "DENY"
+            Referrer-Policy "no-referrer"
+        }
+        @root path /
+        redir @root /vnc.html 302
+        reverse_proxy 127.0.0.1:6080 {
+            header_up -Authorization
+        }
+    }
+}

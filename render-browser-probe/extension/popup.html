@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+#activationFeedback{margin-top:10px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;color:#6CA9D4;white-space:pre-wrap}
+#activationFeedback.error{color:#ff7189}
+body{width:370px;margin:0;padding:18px;background:#080A0B;color:#fff;font:14px Arial}
+h2{margin:0 0 7px;font-size:18px}
+p,.muted{color:#999;font-size:12px}
+button{padding:11px 13px;background:#C41F48;color:#fff;border:0;border-radius:7px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#252a2e}
+#license{padding:12px;background:#111416;border:1px solid #292d30;border-radius:8px;margin:14px 0;white-space:pre-line;line-height:1.55}
+#upgradeNotice{padding:10px 11px;margin:10px 0 14px;border:1px solid #6a2638;border-radius:7px;background:#171013;color:#ddd;font-size:12px;line-height:1.5}
+#upgradeNotice a{color:#6CA9D4;text-decoration:none;font-weight:bold}
+#licenseForm{display:flex;gap:7px;margin-top:9px}#telegramLogin{width:100%;margin-top:10px;background:#252a2e}
+#licenseCode{min-width:0;flex:1;background:#080A0B;color:white;border:1px solid #343a3e;border-radius:7px;padding:10px}
+#licenseForm button{white-space:nowrap}
+#state{margin:14px 0;color:#6CA9D4;line-height:1.45}
+#startHint{margin:10px 0;padding:10px 11px;border:1px solid #343a3e;border-radius:7px;background:#111416;color:#d6d6d6;font-size:12px;line-height:1.5}
+#openThreads{width:100%;margin-top:8px;background:#252a2e}
+#results{max-height:430px;overflow:auto}
+.post{padding:12px 0;border-top:1px solid #292d30}
+.author{font-weight:bold;margin-bottom:6px}
+.post-text{color:#ccc;font-size:12px;line-height:1.5;white-space:pre-wrap}
+.post a{display:inline-block;color:#6CA9D4;margin-top:7px;font-size:12px}
+.generated{margin-top:9px;padding:10px;background:#111416;border-radius:7px;color:#fff;line-height:1.5;white-space:pre-wrap}
+.actions{display:flex;gap:7px;margin-top:8px}
+.actions button{font-size:11px;padding:8px}
+.top-actions{display:flex;gap:8px}
+.automation-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}
+.automation-actions button{font-size:10px;padding:10px 5px}
+#automationState{margin:9px 0;color:#aaa;font-size:12px}
+#logPanel{margin-top:12px;border:1px solid #292d30;border-radius:8px;background:#0e1113;overflow:hidden}
+#logHeader{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;color:#ccc;font-size:12px}
+#clearLogs{padding:5px 8px;font-size:10px;background:#252a2e}
+#logList{max-height:190px;overflow:auto;padding:0 10px 9px}
+.log-entry{padding:5px 0;border-top:1px solid #202528;color:#aaa;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.log-entry.error{color:#ff7189}
+.log-entry.success{color:#8ed6a2}
+.top-actions button{flex:1}
+</style>
+</head>
+<body>
+<h2>FERIXDI THREADS</h2>
+<p>Поиск публикаций и генерация AI-комментариев</p>
+<div id="license">
+  <div id="licenseStatus">Проверяем доступ...</div>
+  <button id="telegramLogin" type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>
+  <form id="licenseForm">
+    <input id="licenseCode" type="text" placeholder="Промокод" autocomplete="off">
+    <button id="activate" type="submit">АКТИВИРОВАТЬ</button>
+  </form>
+  <div id="activationFeedback" role="status" aria-live="polite" hidden></div>
+</div>
+<div id="upgradeNotice" hidden>Нужен полный доступ? <b>FERIXDI без внутренних лимитов на количество ответов в сутки и интервал между ними.</b> <a href="https://t.me/ferixdiii" target="_blank">Купить полный доступ</a><br><small>Ограничения и правила самой платформы Threads сохраняются.</small></div>
+<div class="top-actions">
+  <button id="settings" class="secondary" style="width:100%">НАСТРОЙКИ</button>
+</div>
+<div id="startHint"><b>Первый запуск:</b><br>1. Нажмите «ПЕРЕЙТИ В THREADS».<br>2. Войдите в свой аккаунт Threads, если ещё не авторизованы.<br>3. Откройте вкладку <b>«Для вас»</b> и оставьте её активной.<br>4. Вернитесь к расширению и нажмите «ЗАПУСТИТЬ».<br><small>Расширение использует вашу авторизованную сессию Threads в браузере. Пароль и cookies никуда не отправляются.</small></div>
+<button id="openThreads" class="secondary" type="button">ПЕРЕЙТИ В THREADS</button>
+<div class="automation-actions">
+  <button id="startAutomation">ЗАПУСТИТЬ</button>
+  <button id="stopAutomation" class="secondary">СТОП</button>
+</div>
+<div id="automationState">Автоматизация остановлена</div>
+<div id="state">Откройте Threads в активной вкладке</div>
+<div id="logPanel"><div id="logHeader"><span>ЖУРНАЛ АВТОМАТИЗАЦИИ</span><button id="clearLogs" type="button">ОЧИСТИТЬ</button></div><div id="logList"></div></div>
+<div id="results"></div>
+<script src="popup.js"></script>
+</body>
+</html>
